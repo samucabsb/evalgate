@@ -10,8 +10,8 @@
 - [x] **2.1.5** `[REFACTOR]` Run full local checks, open PR #7, verify all CI jobs (including real Postgres 17) pass green, stop for HITL review.
 
 ## PR 2.2 — Auth, Sessions, RBAC, API Keys & LGPD (`feat/api-auth-rbac`)
-- [ ] `[RED -> GREEN -> REFACTOR]` Implement `src/evalgate/api/{auth,deps,routes_auth,routes_orgs}.py` (`Argon2id` via `asyncio.to_thread`, SHA-256 session cookies `HttpOnly; SameSite=Strict; Secure` with `APP_ENV=local`-only non-`Secure` exception, re-validating `memberships(active_org_id, user_id)` every request, `eg_live_`/`eg_test_` API keys with prefix lookup + `hmac.compare_digest`, RBAC `owner`/`editor`/`viewer`, in-memory LRU+TTL rate limiter, `DELETE /v1/me` `409` with `SELECT ... FOR UPDATE`).
-- [ ] Add cross-tenant IDOR, privilege escalation, sole-owner race, and revocation tests (`tests/integration/api/test_auth_idor.py`).
+- [x] `[RED -> GREEN -> REFACTOR]` Implement `src/evalgate/api/{auth,deps,routes_auth,routes_orgs}.py` (`Argon2id` via `asyncio.to_thread`, SHA-256 session cookies `HttpOnly; SameSite=Strict; Secure` with `APP_ENV=local`-only non-`Secure` exception, re-validating `memberships(active_org_id, user_id)` every request, `eg_live_`/`eg_test_` API keys with prefix lookup + `hmac.compare_digest`, RBAC `owner`/`editor`/`viewer`, in-memory LRU+TTL rate limiter, `DELETE /v1/me` `409` with `SELECT ... FOR UPDATE`).
+- [x] Add cross-tenant IDOR, privilege escalation, sole-owner race, and revocation tests (`tests/integration/api/test_auth_idor.py`).
 
 ## PR 2.3 — FastAPI App, Eval Routes & OpenAPI Contract Lock (`feat/api-evals-openapi`)
 - [ ] `[RED -> GREEN -> REFACTOR]` Implement `src/evalgate/api/{app,routes_evals}.py` (`lifespan`, `/health/live`, `/health/ready`, `/status` with `commit_sha`, RFC 9457 global handlers, `/docs` disabled outside `local`, explicit CORS, pre-body `BoundedSemaphore`, `POST /v1/datasets` rejecting custom regex `422`, `POST /v1/runs` running `execute_eval_run` in `asyncio.to_thread` with case/repeat caps, `GET /v1/runs` cursor pagination, `POST /v1/compare`).

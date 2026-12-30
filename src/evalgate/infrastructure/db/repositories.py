@@ -179,7 +179,8 @@ class TenantRepository:
                 )
             await self._session.flush()
         except IntegrityError as exc:
-            if "uq_eval_runs_org_run_id" in str(exc.orig):
+            constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+            if constraint == "uq_eval_runs_org_run_id":
                 raise DuplicateRunError(f"run_id '{run_id}' already exists for this org") from exc
             raise
         return row

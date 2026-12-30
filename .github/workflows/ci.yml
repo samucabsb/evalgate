@@ -46,7 +46,7 @@ jobs:
         run: uv run pytest -m "not postgres"
 
       - name: Smoke import without dev dependencies
-        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db; assert evalgate.__version__ and db.Base"
+        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api; assert evalgate.__version__ and db.Base and api.create_app"
 
   postgres-integration:
     name: PostgreSQL 17 Integration
@@ -116,9 +116,9 @@ jobs:
         run: |
           set -euo pipefail
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          CHANGED=$(git diff --diff-filter=MD --name-status "${BASE_SHA}...HEAD" -- migrations/versions/)
+          CHANGED=$(git diff --diff-filter=MDR --name-status "${BASE_SHA}...HEAD" -- migrations/versions/)
           if [ -n "${CHANGED}" ]; then
-            echo "::error::Committed Alembic migrations are append-only; do not modify or delete:"
+            echo "::error::Committed Alembic migrations are append-only; do not modify, delete, or rename:"
             echo "${CHANGED}"
             exit 1
           fi
