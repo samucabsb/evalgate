@@ -17,9 +17,9 @@
 - [x] **2.3** `[REFACTOR]` Confirm edge cases & zero dead code; open PR #2.
 
 ## Slice 3 — Noise Floor & Ratchet Gate (`feat/domain-gate`)
-- [ ] **3.1** `[RED]` Tests for noise floor (`half_range` in `Decimal` for `N >= 2`, `None` + `SINGLE_RUN_NO_NOISE_ESTIMATE` for `N == 1`, delta within noise -> `INCONCLUSIVE_WITHIN_NOISE`) and ratchet policy (`known_floor`, `known_failure`, `RESOLVED_KNOWN_FAILURE`, new regression -> `BLOCK`, `PASS`/`WARN`/`BLOCK`).
-- [ ] **3.2** `[GREEN]` Implement `src/evalgate/domain/statistics.py` and `src/evalgate/domain/gate.py`.
-- [ ] **3.3** `[REFACTOR]` Check determinism and branch coverage; open PR #3.
+- [x] **3.1** `[RED]` Tests for noise floor (`half_range` in `Decimal` for `N >= 2`, `None` + `SINGLE_RUN_NO_NOISE_ESTIMATE` for `N == 1`, delta within noise -> `INCONCLUSIVE_WITHIN_NOISE`) and ratchet policy (`known_floor`, `known_failure`, `RESOLVED_KNOWN_FAILURE`, new regression -> `BLOCK`, `PASS`/`WARN`/`BLOCK`).
+- [x] **3.2** `[GREEN]` Implement `src/evalgate/domain/statistics.py` and `src/evalgate/domain/gate.py`.
+- [x] **3.3** `[REFACTOR]` Check determinism and branch coverage; open PR #3.
 
 ## Slice 4 — Integrity Verification & Stub Provider (`feat/infra-integrity-stub`)
 - [ ] **4.1** `[RED]` Tests for canonical UTF-8/LF `.sha256` sidecar verification (valid, CRLF-normalized match, tampered byte, missing sidecar, path traversal, symlink escape, oversized file, bad UTF-8, invalid JSONL line) and seeded `StubProvider` determinism (repeatability + latency/error simulation).

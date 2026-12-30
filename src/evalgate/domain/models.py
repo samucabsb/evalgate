@@ -238,6 +238,16 @@ class CostReport:
         }
 
 
+def _require_unique_names(names: tuple[str, ...], field_name: str) -> set[str]:
+    seen: set[str] = set()
+    for name in names:
+        _require_non_blank(name, field_name)
+        if name in seen:
+            raise DomainValidationError(f"duplicate {field_name}: '{name}'")
+        seen.add(name)
+    return seen
+
+
 @dataclass(frozen=True, slots=True)
 class RatchetPolicy:
     """Ratchet policy defining thresholds, known floors, and tracked known failures."""
@@ -245,16 +255,43 @@ class RatchetPolicy:
     thresholds: tuple[tuple[str, Decimal], ...] = ()
     known_floor: tuple[tuple[str, Decimal], ...] = ()
     known_failure: tuple[str, ...] = ()
+    lower_is_better: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        threshold_map: dict[str, Decimal] = {}
         for name, val in self.thresholds:
             _require_non_blank(name, "threshold name")
-            require_finite_decimal(val, f"threshold[{name}]", allow_negative=True)
-        for name, val in self.known_floor:
+            if name in threshold_map:
+                raise DomainValidationError(f"duplicate threshold name: '{name}'")
+            threshold_map[name] = require_finite_decimal(
+                val, f"threshold[{name}]", allow_negative=True
+            )
+
+        lower_set = _require_unique_names(self.lower_is_better, "lower_is_better")
+        _require_unique_names(self.known_failure, "known_failure case_id")
+
+        seen_floors: set[str] = set()
+        for name, floor_val in self.known_floor:
             _require_non_blank(name, "known_floor name")
-            require_finite_decimal(val, f"known_floor[{name}]", allow_negative=True)
-        for case_id in self.known_failure:
-            _require_non_blank(case_id, "known_failure case_id")
+            if name in seen_floors:
+                raise DomainValidationError(f"duplicate known_floor name: '{name}'")
+            seen_floors.add(name)
+            checked_floor = require_finite_decimal(
+                floor_val, f"known_floor[{name}]", allow_negative=True
+            )
+            if name not in threshold_map:
+                raise DomainValidationError(
+                    f"known_floor '{name}' must reference a metric in thresholds"
+                )
+            threshold_val = threshold_map[name]
+            if name in lower_set and checked_floor < threshold_val:
+                raise DomainValidationError(
+                    f"known_floor '{name}' ({checked_floor}) must be >= threshold ({threshold_val})"
+                )
+            if name not in lower_set and checked_floor > threshold_val:
+                raise DomainValidationError(
+                    f"known_floor '{name}' ({checked_floor}) must be <= threshold ({threshold_val})"
+                )
 
 
 @dataclass(frozen=True, slots=True)
