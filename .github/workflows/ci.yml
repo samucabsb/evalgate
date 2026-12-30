@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Ruff lint and format
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Mypy strict (src + tests)
+        run: uv run mypy src tests
+
+      - name: Architecture boundaries (import-linter)
+        run: uv run lint-imports
+
+      - name: Tests (offline)
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: uv run pytest
+
+      - name: Smoke import without dev dependencies
+        run: uv run --frozen --no-dev python -c "import evalgate; assert evalgate.__version__"
+
+  security:
+    name: Security & Repo Hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (gitleaks v8.30.1, SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="gitleaks_8.30.1_linux_x64.tar.gz"
+          EXPECTED_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          curl --fail --show-error --location --max-time 30 \
+            -o "${RUNNER_TEMP}/${ARCHIVE}" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/${ARCHIVE}"
+          echo "${EXPECTED_SHA256}  ${RUNNER_TEMP}/${ARCHIVE}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${ARCHIVE}" -C "${RUNNER_TEMP}" gitleaks
+          "${RUNNER_TEMP}/gitleaks" git --redact --verbose
+
+      - name: Hygiene checks (size <= 1 MB, SHA-40 actions, no empty files)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, subprocess, sys
+
+          errors: list[str] = []
+          files = [
+              pathlib.Path(p)
+              for p in subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+              if p
+          ]
+
+          for p in files:
+              size = p.stat().st_size
+              if size > 1_048_576:
+                  errors.append(f"BLOAT: {p} exceeds 1 MB ({size} bytes)")
+              if size == 0:
+                  errors.append(f"EMPTY: {p} is empty")
+
+          uses_re = re.compile(r'^\s*-?\s*uses:\s*["\']?([^\s"\'#]+)', re.M)
+          sha40_re = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+          for wf in pathlib.Path(".github/workflows").glob("*.yml"):
+              for target in uses_re.findall(wf.read_text(encoding="utf-8")):
+                  if target.startswith(("./", "docker://")):
+                      continue
+                  if not sha40_re.match(target):
+                      errors.append(f"UNPINNED ACTION in {wf}: {target}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+          print(f"OK: {len(files)} tracked files passed size, non-empty, and SHA-40 checks.")
+          PY
