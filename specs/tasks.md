@@ -12,9 +12,9 @@
 - [x] **1.3** `[REFACTOR]` Verify `ruff`, `mypy --strict`, `import-linter`, `pytest`, smoke `--no-dev`, `gitleaks`, and LOC budgets; open PR #1.
 
 ## Slice 2 — Retrieval & Deterministic Generation Metrics (`feat/domain-metrics`)
-- [ ] **2.1** `[RED]` Tests for `Recall@k`, `MRR`, `Context Precision` (`Precision@k`), duplicate deduplication + `duplicate_count` (`G-04`), empty `relevant_doc_ids`, JSON schema validation, regex/negation assertions (`<= 200` char pattern, `<= 100 KB` input), and literal citation allowlist checks.
-- [ ] **2.2** `[GREEN]` Implement `src/evalgate/domain/metrics.py`.
-- [ ] **2.3** `[REFACTOR]` Confirm edge cases & zero dead code; open PR #2.
+- [x] **2.1** `[RED]` Tests for `Recall@k`, `MRR`, `Context Precision` (`Precision@k`), duplicate deduplication + `duplicate_count` (`G-04`), empty `relevant_doc_ids`, JSON schema validation, regex/negation assertions (`<= 200` char pattern, `<= 100 KB` input), and literal citation allowlist checks.
+- [x] **2.2** `[GREEN]` Implement `src/evalgate/domain/metrics.py`.
+- [x] **2.3** `[REFACTOR]` Confirm edge cases & zero dead code; open PR #2.
 
 ## Slice 3 — Noise Floor & Ratchet Gate (`feat/domain-gate`)
 - [ ] **3.1** `[RED]` Tests for noise floor (`half_range` in `Decimal` for `N >= 2`, `None` + `SINGLE_RUN_NO_NOISE_ESTIMATE` for `N == 1`, delta within noise -> `INCONCLUSIVE_WITHIN_NOISE`) and ratchet policy (`known_floor`, `known_failure`, `RESOLVED_KNOWN_FAILURE`, new regression -> `BLOCK`, `PASS`/`WARN`/`BLOCK`).
