@@ -125,6 +125,10 @@ def _matches_schema_type(value: Any, expected_type: str) -> bool:
     return value is None
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-RFC 8259 JSON constant: {token}")
+
+
 def _check_schema(
     expected_schema: tuple[tuple[str, str], ...],
     output_text: str,
@@ -137,9 +141,9 @@ def _check_schema(
             raise DomainValidationError(f"unsupported schema type for '{key}': {type_name}")
 
     try:
-        parsed = json.loads(output_text)
-    except json.JSONDecodeError as exc:
-        return False, [CheckOutcome(name="schema", passed=False, detail=f"invalid JSON: {exc.msg}")]
+        parsed = json.loads(output_text, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return False, [CheckOutcome(name="schema", passed=False, detail=f"invalid JSON: {exc}")]
 
     if not isinstance(parsed, dict):
         return False, [CheckOutcome(name="schema", passed=False, detail="JSON root must be object")]
