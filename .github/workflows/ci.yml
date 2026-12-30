@@ -43,10 +43,51 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
-        run: uv run pytest
+        run: uv run pytest -m "not postgres"
 
       - name: Smoke import without dev dependencies
-        run: uv run --frozen --no-dev python -c "import evalgate; assert evalgate.__version__"
+        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db; assert evalgate.__version__ and db.Base"
+
+  postgres-integration:
+    name: PostgreSQL 17 Integration
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evalgate
+          POSTGRES_PASSWORD: evalgate
+          POSTGRES_DB: evalgate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U evalgate -d evalgate_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Apply Alembic migrations
+        env:
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
+        run: uv run alembic upgrade head
+
+      - name: Run full suite including real PostgreSQL tests
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
+          EVALGATE_TEST_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
+        run: uv run pytest
 
   security:
     name: Security & Repo Hygiene
@@ -68,6 +109,20 @@ jobs:
           echo "${EXPECTED_SHA256}  ${RUNNER_TEMP}/${ARCHIVE}" | sha256sum -c -
           tar -xzf "${RUNNER_TEMP}/${ARCHIVE}" -C "${RUNNER_TEMP}" gitleaks
           "${RUNNER_TEMP}/gitleaks" git --redact --verbose
+
+      - name: Append-only migrations guard (PRs)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          CHANGED=$(git diff --diff-filter=MD --name-status "${BASE_SHA}...HEAD" -- migrations/versions/)
+          if [ -n "${CHANGED}" ]; then
+            echo "::error::Committed Alembic migrations are append-only; do not modify or delete:"
+            echo "${CHANGED}"
+            exit 1
+          fi
+          echo "OK: No committed migrations modified or deleted."
 
       - name: Hygiene checks (size <= 1 MB, SHA-40 actions, no empty files)
         shell: bash

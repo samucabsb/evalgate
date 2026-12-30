@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-evalgate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evalgate}
+      POSTGRES_DB: ${POSTGRES_DB:-evalgate}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-evalgate} -d ${POSTGRES_DB:-evalgate}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - evalgate_pgdata:/var/lib/postgresql/data
+
+volumes:
+  evalgate_pgdata:
