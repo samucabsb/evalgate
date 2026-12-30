@@ -194,6 +194,21 @@ def test_generation_checks_json_schema_all_types_and_failures() -> None:
         evaluate_deterministic_checks(bad_schema_case, '{"x": 1}')
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"score": NaN}',
+        '{"score": Infinity}',
+        '{"score": -Infinity}',
+    ],
+)
+def test_generation_checks_rejects_non_rfc8259_json_constants(payload: str) -> None:
+    case = EvalCase(case_id="gen-rfc8259", query="q", expected_schema=(("score", "number"),))
+    report = evaluate_deterministic_checks(case, payload)
+    assert report.schema_valid is False
+    assert report.passed is False
+
+
 def test_generation_checks_literal_citation_allowlist() -> None:
     case = EvalCase(
         case_id="gen-cite",
