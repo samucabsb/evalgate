@@ -77,6 +77,9 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
         content_sha256=SHA_B,
         cases_payload=[{"case_id": "c-1", "query": "q"}],
     )
+    org_a_id, org_b_id = org_a.id, org_b.id
+    proj_a_id, proj_b_id = proj_a.id, proj_b.id
+    ds_a_id, ds_b_id = ds_a.id, ds_b.id
     await db_session.commit()
 
     # CHECK (email = lower(email))
@@ -94,7 +97,7 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
     # api_keys role CHECK IN ('editor', 'viewer')
     db_session.add(
         ApiKeyRow(
-            org_id=org_a.id,
+            org_id=org_a_id,
             prefix=f"eg_test_{uuid4().hex[:8]}",
             key_sha256=SHA_A,
             role="owner",
@@ -108,9 +111,9 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
     # Composite FK anti-IDOR: org_a run cannot reference proj_b/ds_b
     db_session.add(
         EvalRunRow(
-            org_id=org_a.id,
-            project_id=proj_b.id,
-            dataset_id=ds_a.id,
+            org_id=org_a_id,
+            project_id=proj_b_id,
+            dataset_id=ds_a_id,
             run_id="cross-proj",
             provider="stub",
             manifest_sha256=SHA_A,
@@ -136,9 +139,9 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
 
     db_session.add(
         EvalRunRow(
-            org_id=org_a.id,
-            project_id=proj_a.id,
-            dataset_id=ds_b.id,
+            org_id=org_a_id,
+            project_id=proj_a_id,
+            dataset_id=ds_b_id,
             run_id="cross-ds",
             provider="stub",
             manifest_sha256=SHA_A,
@@ -165,9 +168,9 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
     # CHECK (cached_tokens <= tokens_in)
     db_session.add(
         EvalRunRow(
-            org_id=org_a.id,
-            project_id=proj_a.id,
-            dataset_id=ds_a.id,
+            org_id=org_a_id,
+            project_id=proj_a_id,
+            dataset_id=ds_a_id,
             run_id="bad-cache",
             provider="stub",
             manifest_sha256=SHA_A,
@@ -190,6 +193,7 @@ async def test_db_constraints_lowercase_email_api_key_role_and_composite_fk(
     with pytest.raises(IntegrityError):
         await db_session.flush()
     await db_session.rollback()
+    assert org_b_id != org_a_id
 
 
 @pytest.mark.postgres
@@ -216,12 +220,14 @@ async def test_repository_unique_run_id_isolation_and_cursor_pagination(
         cases_payload=[{"case_id": "c-1", "query": "q"}],
     )
 
+    org_a_id, org_b_id = org_a.id, org_b.id
+    proj_a_id, ds_a_id = proj_a.id, ds_a.id
     base_ts = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
     for idx in range(3):
         await repo.create_run(
-            org_id=org_a.id,
-            project_id=proj_a.id,
-            dataset_id=ds_a.id,
+            org_id=org_a_id,
+            project_id=proj_a_id,
+            dataset_id=ds_a_id,
             run_id=f"run-{idx}",
             provider="stub",
             manifest_sha256=SHA_B,
@@ -251,7 +257,7 @@ async def test_repository_unique_run_id_isolation_and_cursor_pagination(
 
     # Same run_id in another org is allowed
     await repo.create_run(
-        org_id=org_b.id,
+        org_id=org_b_id,
         project_id=proj_b.id,
         dataset_id=ds_b.id,
         run_id="run-0",
@@ -278,9 +284,9 @@ async def test_repository_unique_run_id_isolation_and_cursor_pagination(
     # Duplicate (org_id, run_id) raises DuplicateRunError
     with pytest.raises(DuplicateRunError):
         await repo.create_run(
-            org_id=org_a.id,
-            project_id=proj_a.id,
-            dataset_id=ds_a.id,
+            org_id=org_a_id,
+            project_id=proj_a_id,
+            dataset_id=ds_a_id,
             run_id="run-0",
             provider="stub",
             manifest_sha256=SHA_B,
@@ -303,15 +309,15 @@ async def test_repository_unique_run_id_isolation_and_cursor_pagination(
     await db_session.rollback()
 
     # Cross-tenant isolation
-    assert await repo.get_run_by_run_id(org_b.id, "run-2") is None
-    assert await repo.get_run_by_run_id(org_a.id, "run-2") is not None
+    assert await repo.get_run_by_run_id(org_b_id, "run-2") is None
+    assert await repo.get_run_by_run_id(org_a_id, "run-2") is not None
 
     # Disjoint deterministic cursor pagination (DESC)
-    page1, cursor1 = await repo.list_runs(org_a.id, limit=2)
+    page1, cursor1 = await repo.list_runs(org_a_id, limit=2)
     assert [r.run_id for r in page1] == ["run-2", "run-1"]
     assert cursor1 is not None
 
-    page2, cursor2 = await repo.list_runs(org_a.id, limit=2, cursor=cursor1)
+    page2, cursor2 = await repo.list_runs(org_a_id, limit=2, cursor=cursor1)
     assert [r.run_id for r in page2] == ["run-0"]
     assert cursor2 is None
 
