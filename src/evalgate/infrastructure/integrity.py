@@ -15,6 +15,7 @@ from evalgate.application.ports import ArtifactReaderPort, VerifiedArtifact
 from evalgate.domain.models import DomainValidationError, EvalCase, require_finite_decimal
 
 DEFAULT_MAX_ARTIFACT_BYTES = 10 * 1024 * 1024
+_MAX_SIDECAR_BYTES = 4096
 _UTF8_BOM = b"\xef\xbb\xbf"
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
@@ -76,6 +77,11 @@ def resolve_safe_path(root: Path, target_path: str | Path) -> Path:
 def _parse_sidecar_sha256(sidecar_path: Path) -> str:
     if not sidecar_path.is_file():
         raise IntegrityError(f"missing .sha256 sidecar: {sidecar_path.name}")
+    size = sidecar_path.stat().st_size
+    if size > _MAX_SIDECAR_BYTES:
+        raise IntegrityError(
+            f".sha256 sidecar exceeds max size limit ({size} > {_MAX_SIDECAR_BYTES} bytes)"
+        )
     text = canonicalize_utf8_lf(sidecar_path.read_bytes()).strip()
     if not text:
         raise IntegrityError(f"empty .sha256 sidecar: {sidecar_path.name}")
@@ -211,6 +217,17 @@ def load_prompt_manifest(
     if missing:
         raise IntegrityError(f"missing manifest fields: {', '.join(missing)}")
 
+    prompt_id = payload["prompt_id"]
+    version = payload["version"]
+    model_id = payload["model_id"]
+    for field_name, value in (
+        ("prompt_id", prompt_id),
+        ("version", version),
+        ("model_id", model_id),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise IntegrityError(f"manifest field '{field_name}' must be a non-empty string")
+
     try:
         temperature = require_finite_decimal(Decimal(str(payload["temperature"])), "temperature")
     except (InvalidOperation, DomainValidationError) as exc:
@@ -222,9 +239,9 @@ def load_prompt_manifest(
 
     return (
         PromptManifest(
-            prompt_id=str(payload["prompt_id"]),
-            version=str(payload["version"]),
-            model_id=str(payload["model_id"]),
+            prompt_id=prompt_id,
+            version=version,
+            model_id=model_id,
             temperature=temperature,
             max_output_tokens=max_tokens,
         ),

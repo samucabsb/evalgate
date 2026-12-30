@@ -220,3 +220,43 @@ def test_load_prompt_manifest_valid_and_invalid(tmp_path: Path) -> None:
     _write_sidecar(inf_manifest, inf_text)
     with pytest.raises(IntegrityError, match="invalid JSON"):
         load_prompt_manifest(reader, "inf_manifest.json")
+
+    # Non-string or blank prompt_id / version / model_id rejected (no str() coercion)
+    for bad_fields in (
+        {"prompt_id": 123, "version": "1.0.0", "model_id": "stub-v1"},
+        {"prompt_id": "rag-qa", "version": "   ", "model_id": "stub-v1"},
+        {"prompt_id": "rag-qa", "version": "1.0.0", "model_id": None},
+    ):
+        bad_payload = {
+            **bad_fields,
+            "temperature": "0",
+            "max_output_tokens": 16,
+        }
+        bad_path = tmp_path / "bad_str_manifest.json"
+        text = json.dumps(bad_payload) + "\n"
+        _write_lf(bad_path, text)
+        _write_sidecar(bad_path, text)
+        with pytest.raises(IntegrityError, match="non-empty string"):
+            load_prompt_manifest(reader, "bad_str_manifest.json")
+
+
+def test_reader_rejects_invalid_max_bytes_empty_and_oversized_sidecar(tmp_path: Path) -> None:
+    with pytest.raises(IntegrityError, match="max_bytes"):
+        FileSystemArtifactReader(tmp_path, max_bytes=0)
+
+    with pytest.raises(IntegrityError, match="max_bytes"):
+        FileSystemArtifactReader(tmp_path, max_bytes=True)
+
+    reader = FileSystemArtifactReader(tmp_path)
+    dataset = tmp_path / "sample.jsonl"
+    content = _sample_case_json() + "\n"
+    _write_lf(dataset, content)
+    sidecar = tmp_path / "sample.jsonl.sha256"
+
+    sidecar.write_bytes(b"   \n")
+    with pytest.raises(IntegrityError, match="empty"):
+        reader.read_verified("sample.jsonl")
+
+    sidecar.write_bytes(b"a" * 64 + b" " + b"x" * 4096)
+    with pytest.raises(IntegrityError, match="4096"):
+        reader.read_verified("sample.jsonl")
