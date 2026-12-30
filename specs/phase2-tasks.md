@@ -14,8 +14,8 @@
 - [x] Add cross-tenant IDOR, privilege escalation, sole-owner race, and revocation tests (`tests/integration/api/test_auth_idor.py`).
 
 ## PR 2.3 — FastAPI App, Eval Routes & OpenAPI Contract Lock (`feat/api-evals-openapi`)
-- [ ] `[RED -> GREEN -> REFACTOR]` Implement `src/evalgate/api/{app,routes_evals}.py` (`lifespan`, `/health/live`, `/health/ready`, `/status` with `commit_sha`, RFC 9457 global handlers, `/docs` disabled outside `local`, explicit CORS, pre-body `BoundedSemaphore`, `POST /v1/datasets` rejecting custom regex `422`, `POST /v1/runs` running `execute_eval_run` in `asyncio.to_thread` with case/repeat caps, `GET /v1/runs` cursor pagination, `POST /v1/compare`).
-- [ ] Export & lock `contracts/openapi.json` (`git diff --exit-code` in CI) + add `tests/integration/api/test_evals_api.py`.
+- [x] `[RED -> GREEN -> REFACTOR]` Implement `src/evalgate/api/{app,routes_evals}.py` (`lifespan`, `/health/live`, `/health/ready`, `/status` with `commit_sha`, RFC 9457 global handlers, `/docs` disabled outside `local`, explicit CORS, pre-body `BoundedSemaphore`, `POST /v1/datasets` rejecting custom regex `422`, `POST /v1/runs` running `execute_eval_run` in `asyncio.to_thread` with case/repeat caps, `GET /v1/runs` cursor pagination, `POST /v1/compare`).
+- [x] Export & lock `contracts/openapi.json` (`git diff --exit-code` in CI) + add `tests/integration/api/test_evals_api.py`.
 
 ## PR 2.4 — Non-Root Docker, Fuzzing (`Hypothesis`/`Schemathesis`) & AppSec (`feat/docker-appsec-fuzz`)
 - [ ] Add multi-stage non-root `Dockerfile` (`UID 10001`, pinned base digest `@sha256:`, `HEALTHCHECK`, `--no-dev`) and `.dockerignore`.
