@@ -174,3 +174,37 @@ def test_evaluate_gate_validation_errors_and_case_outcome_guards() -> None:
             RatchetPolicy(),
             case_outcomes=(CaseOutcome("c1", True), CaseOutcome("c1", False)),
         )
+
+
+def test_evaluate_gate_fail_closed_direction_empty_and_missing_thresholds() -> None:
+    # Empty comparisons and case_outcomes must fail closed (no silent PASS)
+    with pytest.raises(DomainValidationError, match="at least one"):
+        evaluate_gate((), RatchetPolicy())
+
+    # Metric marked lower_is_better in policy, but comparison passed higher_is_better=True
+    wrong_high = compare_metric("latency_p95_ms", (Decimal("100"),), (Decimal("100"),))
+    lower_policy = RatchetPolicy(
+        thresholds=(("latency_p95_ms", Decimal("200")),),
+        lower_is_better=("latency_p95_ms",),
+    )
+    with pytest.raises(DomainValidationError, match="direction mismatch"):
+        evaluate_gate((wrong_high,), lower_policy)
+
+    # Metric NOT in lower_is_better, but comparison passed higher_is_better=False
+    wrong_low = compare_metric(
+        "latency_p95_ms",
+        (Decimal("100"),),
+        (Decimal("100"),),
+        higher_is_better=False,
+    )
+    higher_policy = RatchetPolicy(thresholds=(("latency_p95_ms", Decimal("200")),))
+    with pytest.raises(DomainValidationError, match="direction mismatch"):
+        evaluate_gate((wrong_low,), higher_policy)
+
+    # Threshold declared in policy but missing from comparisons
+    recall = compare_metric("recall@5", (Decimal("0.9"),), (Decimal("0.9"),))
+    missing_policy = RatchetPolicy(
+        thresholds=(("recall@5", Decimal("0.8")), ("mrr", Decimal("0.7"))),
+    )
+    with pytest.raises(DomainValidationError, match="mrr"):
+        evaluate_gate((recall,), missing_policy)

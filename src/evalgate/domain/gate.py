@@ -108,6 +108,9 @@ def evaluate_gate(
     strict_warn: bool = False,
 ) -> GateDecision:
     """Apply ratchet policy (known_floor / known_failure) without mutating inputs."""
+    if not comparisons and not case_outcomes:
+        raise DomainValidationError("at least one comparison or case outcome is required")
+
     threshold_map = dict(policy.thresholds)
     floor_map = dict(policy.known_floor)
     known_failures = frozenset(policy.known_failure)
@@ -118,14 +121,25 @@ def evaluate_gate(
     for cmp_item in comparisons:
         if cmp_item.name in seen_metrics:
             raise DomainValidationError(f"duplicate metric comparison: '{cmp_item.name}'")
+        in_lower = cmp_item.name in lower_set
+        if cmp_item.higher_is_better == in_lower:
+            raise DomainValidationError(
+                f"direction mismatch for metric '{cmp_item.name}' between comparison and policy"
+            )
         seen_metrics.add(cmp_item.name)
         findings.append(
             _evaluate_metric(
                 cmp_item,
                 threshold_map.get(cmp_item.name),
                 floor_map.get(cmp_item.name),
-                lower_is_better=cmp_item.name in lower_set,
+                lower_is_better=in_lower,
             )
+        )
+
+    missing_thresholds = [name for name in threshold_map if name not in seen_metrics]
+    if missing_thresholds:
+        raise DomainValidationError(
+            f"missing threshold metrics from comparisons: {', '.join(missing_thresholds)}"
         )
 
     seen_cases: set[str] = set()
