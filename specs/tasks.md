@@ -3,13 +3,13 @@
 > Execute **one slice at a time**. Every PR stays small (`<= 400-500` useful LOC, `<= 10` code files) and strictly follows `RED -> GREEN -> REFACTOR`. Never weaken or delete a test to make CI pass.
 
 ## Slice 0 — Repository Bootstrap (`main` initial commit only)
-- [ ] **0.1** Initialize Git (`main`), attach `origin`, add `.gitattributes` (LF/UTF-8), `.python-version` (`3.12`), `.gitignore`, `LICENSE` (MIT), `AGENTS.md` (`< 60` lines), `CLAUDE.md`, `.pre-commit-config.yaml`, `pyproject.toml`, `Makefile`, `.github/pull_request_template.md`, `specs/*`, and `README.md` (honest T1 scope).
-- [ ] **0.2** Configure `.github/workflows/ci.yml` with verified 40-char SHA-pinned Actions (`permissions: contents: read`, Python `3.12`/`3.13`, `HF_HUB_OFFLINE=1`, `uv sync --frozen`, `ruff`, `mypy --strict`, `import-linter`, `pytest --cov-fail-under=85`, SHA-256-verified `gitleaks`, repo hygiene check).
+- [x] **0.1** Initialize Git (`main`), attach `origin`, add `.gitattributes` (LF/UTF-8), `.python-version` (`3.12`), `.gitignore`, `LICENSE` (MIT), `AGENTS.md` (`< 60` lines), `CLAUDE.md`, `.pre-commit-config.yaml`, `pyproject.toml`, `Makefile`, `.github/pull_request_template.md`, `specs/*`, and `README.md` (honest T1 scope).
+- [x] **0.2** Configure `.github/workflows/ci.yml` with verified 40-char SHA-pinned Actions (`permissions: contents: read`, Python `3.12`/`3.13`, `HF_HUB_OFFLINE=1`, `uv sync --frozen`, `ruff`, `mypy --strict`, `import-linter`, `pytest --cov-fail-under=85`, SHA-256-verified `gitleaks`, repo hygiene check).
 
 ## Slice 1 — Domain Models & Economics (`feat/domain-economics`)
-- [ ] **1.1** `[RED]` Tests for frozen domain models (UTC datetimes, finite non-negative `Decimal`, `bool`-safe int checks, `cached_tokens <= tokens_in`, regex length cap `<= 200`, SHA-256 hex check, enums) and `Decimal` unit economics (`cost_per_successful_task=None` on 0 successes, `cache_hit_ratio=0` on 0 input tokens, `ROUND_HALF_UP` 6dp string JSON serialization).
-- [ ] **1.2** `[GREEN]` Implement `src/evalgate/domain/models.py`, `src/evalgate/domain/economics.py`, and re-exports in `src/evalgate/domain/__init__.py` (`stdlib` only).
-- [ ] **1.3** `[REFACTOR]` Verify `ruff`, `mypy --strict`, `import-linter`, `pytest`, smoke `--no-dev`, `gitleaks`, and LOC budgets; open PR #1.
+- [x] **1.1** `[RED]` Tests for frozen domain models (UTC datetimes, finite non-negative `Decimal`, `bool`-safe int checks, `cached_tokens <= tokens_in`, regex length cap `<= 200`, SHA-256 hex check, enums) and `Decimal` unit economics (`cost_per_successful_task=None` on 0 successes, `cache_hit_ratio=0` on 0 input tokens, `ROUND_HALF_UP` 6dp string JSON serialization).
+- [x] **1.2** `[GREEN]` Implement `src/evalgate/domain/models.py`, `src/evalgate/domain/economics.py`, and re-exports in `src/evalgate/domain/__init__.py` (`stdlib` only).
+- [x] **1.3** `[REFACTOR]` Verify `ruff`, `mypy --strict`, `import-linter`, `pytest`, smoke `--no-dev`, `gitleaks`, and LOC budgets; open PR #1.
 
 ## Slice 2 — Retrieval & Deterministic Generation Metrics (`feat/domain-metrics`)
 - [ ] **2.1** `[RED]` Tests for `Recall@k`, `MRR`, `Context Precision` (`Precision@k`), duplicate deduplication + `duplicate_count` (`G-04`), empty `relevant_doc_ids`, JSON schema validation, regex/negation assertions (`<= 200` char pattern, `<= 100 KB` input), and literal citation allowlist checks.
