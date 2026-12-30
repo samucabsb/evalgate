@@ -336,3 +336,99 @@ def test_eval_run_validation_and_immutability() -> None:
             seed=1,
             tasks=(_sample_task(),),
         )
+
+
+@pytest.mark.parametrize("bad_sha", ["a" * 64 + "\n"])
+def test_eval_run_rejects_sha256_with_trailing_newline(bad_sha: str) -> None:
+    with pytest.raises(DomainValidationError, match="dataset_sha256"):
+        EvalRun(
+            run_id="r1",
+            provider="stub",
+            dataset_sha256=bad_sha,
+            manifest_sha256=VALID_SHA,
+            created_at=UTC_NOW,
+            repeats=1,
+            seed=1,
+            tasks=(_sample_task(),),
+        )
+
+    with pytest.raises(DomainValidationError, match="manifest_sha256"):
+        EvalRun(
+            run_id="r1",
+            provider="stub",
+            dataset_sha256=VALID_SHA,
+            manifest_sha256=bad_sha,
+            created_at=UTC_NOW,
+            repeats=1,
+            seed=1,
+            tasks=(_sample_task(),),
+        )
+
+
+@pytest.mark.parametrize("bad_repeats", [True, "2", 1.5])
+def test_eval_run_rejects_non_int_repeats(bad_repeats: Any) -> None:
+    with pytest.raises(DomainValidationError, match="repeats"):
+        EvalRun(
+            run_id="r1",
+            provider="stub",
+            dataset_sha256=VALID_SHA,
+            manifest_sha256=VALID_SHA,
+            created_at=UTC_NOW,
+            repeats=bad_repeats,
+            seed=1,
+            tasks=(_sample_task(),),
+        )
+
+
+def test_cost_report_cross_field_invariants() -> None:
+    with pytest.raises(DomainValidationError, match="succeeded_tasks"):
+        CostReport(
+            task_count=1,
+            succeeded_tasks=2,
+            tokens_in=100,
+            tokens_out=50,
+            cached_tokens=0,
+            cache_hit_ratio=Decimal("0.000000"),
+            total_usd=Decimal("0.001000"),
+            usd_per_task=Decimal("0.001000"),
+            cost_per_successful_task=Decimal("0.000500"),
+        )
+
+    with pytest.raises(DomainValidationError, match="cached_tokens"):
+        CostReport(
+            task_count=1,
+            succeeded_tasks=1,
+            tokens_in=100,
+            tokens_out=50,
+            cached_tokens=101,
+            cache_hit_ratio=Decimal("1.000000"),
+            total_usd=Decimal("0.001000"),
+            usd_per_task=Decimal("0.001000"),
+            cost_per_successful_task=Decimal("0.001000"),
+        )
+
+    with pytest.raises(DomainValidationError, match="cost_per_successful_task"):
+        CostReport(
+            task_count=1,
+            succeeded_tasks=0,
+            tokens_in=100,
+            tokens_out=50,
+            cached_tokens=0,
+            cache_hit_ratio=Decimal("0.000000"),
+            total_usd=Decimal("0.001000"),
+            usd_per_task=Decimal("0.001000"),
+            cost_per_successful_task=Decimal("0.001000"),
+        )
+
+    with pytest.raises(DomainValidationError, match="cost_per_successful_task"):
+        CostReport(
+            task_count=1,
+            succeeded_tasks=1,
+            tokens_in=100,
+            tokens_out=50,
+            cached_tokens=0,
+            cache_hit_ratio=Decimal("0.000000"),
+            total_usd=Decimal("0.001000"),
+            usd_per_task=Decimal("0.001000"),
+            cost_per_successful_task=None,
+        )

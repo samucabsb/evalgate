@@ -10,7 +10,7 @@ from enum import StrEnum
 
 QUANT_6 = Decimal("0.000001")
 MAX_REGEX_PATTERN_LENGTH = 200
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 class DomainValidationError(ValueError):
@@ -85,7 +85,7 @@ def _require_non_negative_int(value: int, field_name: str) -> int:
 
 
 def _require_sha256(value: str, field_name: str) -> str:
-    if not _SHA256_RE.match(value):
+    if not _SHA256_RE.fullmatch(value):
         raise DomainValidationError(f"{field_name} must be a 64-char lowercase hex SHA-256")
     return value
 
@@ -206,6 +206,18 @@ class CostReport:
         require_finite_decimal(self.usd_per_task, "usd_per_task")
         if self.cost_per_successful_task is not None:
             require_finite_decimal(self.cost_per_successful_task, "cost_per_successful_task")
+        if self.succeeded_tasks > self.task_count:
+            raise DomainValidationError("succeeded_tasks must not exceed task_count")
+        if self.cached_tokens > self.tokens_in:
+            raise DomainValidationError("cached_tokens must not exceed tokens_in")
+        if self.succeeded_tasks == 0 and self.cost_per_successful_task is not None:
+            raise DomainValidationError(
+                "cost_per_successful_task must be None when succeeded_tasks == 0"
+            )
+        if self.succeeded_tasks > 0 and self.cost_per_successful_task is None:
+            raise DomainValidationError(
+                "cost_per_successful_task is required when succeeded_tasks > 0"
+            )
 
     def to_dict(self) -> dict[str, int | str | None]:
         """Serialize report to JSON-compatible dict with 6dp Decimal strings (G-07)."""
@@ -265,7 +277,7 @@ class EvalRun:
         _require_sha256(self.dataset_sha256, "dataset_sha256")
         _require_sha256(self.manifest_sha256, "manifest_sha256")
         object.__setattr__(self, "created_at", ensure_utc(self.created_at))
-        if isinstance(self.repeats, bool) or self.repeats < 1:
+        if isinstance(self.repeats, bool) or not isinstance(self.repeats, int) or self.repeats < 1:
             raise DomainValidationError("repeats must be an integer >= 1")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise DomainValidationError("seed must be an int (not bool)")
