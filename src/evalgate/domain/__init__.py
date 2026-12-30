@@ -2,6 +2,10 @@
 
 from evalgate.domain.economics import compute_cost_report as compute_cost_report
 from evalgate.domain.economics import compute_task_cost_usd as compute_task_cost_usd
+from evalgate.domain.gate import CaseOutcome as CaseOutcome
+from evalgate.domain.gate import GateDecision as GateDecision
+from evalgate.domain.gate import GateFinding as GateFinding
+from evalgate.domain.gate import evaluate_gate as evaluate_gate
 from evalgate.domain.metrics import MAX_REGEX_INPUT_BYTES as MAX_REGEX_INPUT_BYTES
 from evalgate.domain.metrics import CheckOutcome as CheckOutcome
 from evalgate.domain.metrics import GenerationChecksReport as GenerationChecksReport
@@ -25,3 +29,7 @@ from evalgate.domain.models import ensure_utc as ensure_utc
 from evalgate.domain.models import format_decimal as format_decimal
 from evalgate.domain.models import quantize_decimal as quantize_decimal
 from evalgate.domain.models import require_finite_decimal as require_finite_decimal
+from evalgate.domain.statistics import MetricComparison as MetricComparison
+from evalgate.domain.statistics import NoiseEstimate as NoiseEstimate
+from evalgate.domain.statistics import compare_metric as compare_metric
+from evalgate.domain.statistics import compute_noise_floor as compute_noise_floor

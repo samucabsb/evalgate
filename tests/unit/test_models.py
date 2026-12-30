@@ -432,3 +432,52 @@ def test_cost_report_cross_field_invariants() -> None:
             usd_per_task=Decimal("0.001000"),
             cost_per_successful_task=None,
         )
+
+
+def test_ratchet_policy_rejects_duplicates_and_incoherent_floors() -> None:
+    # Duplicate keys across all policy collections
+    with pytest.raises(DomainValidationError, match="duplicate"):
+        RatchetPolicy(
+            thresholds=(("recall@5", Decimal("0.80")), ("recall@5", Decimal("0.85"))),
+        )
+
+    with pytest.raises(DomainValidationError, match="duplicate"):
+        RatchetPolicy(
+            thresholds=(("recall@5", Decimal("0.80")),),
+            known_floor=(("recall@5", Decimal("0.70")), ("recall@5", Decimal("0.75"))),
+        )
+
+    with pytest.raises(DomainValidationError, match="duplicate"):
+        RatchetPolicy(known_failure=("c-1", "c-1"))
+
+    with pytest.raises(DomainValidationError, match="duplicate"):
+        RatchetPolicy(lower_is_better=("latency_p95_ms", "latency_p95_ms"))
+
+    # known_floor must reference an existing threshold
+    with pytest.raises(DomainValidationError, match="thresholds"):
+        RatchetPolicy(
+            thresholds=(("recall@5", Decimal("0.80")),),
+            known_floor=(("mrr", Decimal("0.50")),),
+        )
+
+    # Higher-is-better: known_floor must be <= threshold
+    with pytest.raises(DomainValidationError, match="known_floor"):
+        RatchetPolicy(
+            thresholds=(("recall@5", Decimal("0.80")),),
+            known_floor=(("recall@5", Decimal("0.90")),),
+        )
+
+    # Lower-is-better: known_floor (ceiling) must be >= threshold
+    with pytest.raises(DomainValidationError, match="known_floor"):
+        RatchetPolicy(
+            thresholds=(("latency_p95_ms", Decimal("200")),),
+            known_floor=(("latency_p95_ms", Decimal("150")),),
+            lower_is_better=("latency_p95_ms",),
+        )
+
+    valid_lower = RatchetPolicy(
+        thresholds=(("latency_p95_ms", Decimal("200")),),
+        known_floor=(("latency_p95_ms", Decimal("250")),),
+        lower_is_better=("latency_p95_ms",),
+    )
+    assert valid_lower.lower_is_better == ("latency_p95_ms",)
