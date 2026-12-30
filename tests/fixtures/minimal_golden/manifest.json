@@ -1,0 +1,7 @@
+{
+  "prompt_id": "evalgate-demo",
+  "version": "1.0.0",
+  "model_id": "stub-v1",
+  "temperature": "0",
+  "max_output_tokens": 256
+}

@@ -26,12 +26,12 @@
 - [x] **4.2** `[GREEN]` Implement `application/ports.py`, `infrastructure/integrity.py`, and `infrastructure/stub_provider.py`.
 - [x] **4.3** `[REFACTOR]` Verify no `infrastructure` import leaks into `domain/` or `application/`; open PR #4.
 
-## Slice 5 — Use Cases, CLI, Reporting & Synthetic Fixture (`feat/cli-e2e`)
-- [ ] **5.1** `[RED]` Integration tests for `evalgate verify-dataset`, `evalgate run --provider stub`, and `evalgate compare` (JSON & Markdown output, exit codes `0`/`1`, dataset mismatch blocked unless `--allow-dataset-mismatch`, refuse overwriting existing report, tiny synthetic fixture `< 10 KB`).
-- [ ] **5.2** `[GREEN]` Implement `application/use_cases.py`, `infrastructure/reporting.py`, thin `cli.py`, add `[project.scripts]` entrypoint, and add `evalgate.cli` to `import-linter` layers.
-- [ ] **5.3** `[REFACTOR/PERF]` Add smoke timing assertion (`100 cases x N=3 < 500 ms`), run full checks, update `README.md` to match actual CLI `--help` output; open PR #5.
+## Slice 5 — Use Cases, CLI, Reporting & Synthetic Fixture (`feat/app-use-cases`)
+- [x] **5.1** `[RED]` Integration tests for `evalgate verify-dataset`, `evalgate run --provider stub`, and `evalgate compare` (JSON & Markdown output, exit codes `0`/`1`, dataset mismatch blocked unless `--allow-dataset-mismatch`, refuse overwriting existing report, tiny synthetic fixture `< 10 KB`).
+- [x] **5.2** `[GREEN]` Implement `application/use_cases.py`, `infrastructure/reporting.py`, thin `cli.py`, add `[project.scripts]` entrypoint, and add `evalgate.cli` to `import-linter` layers.
+- [x] **5.3** `[REFACTOR/PERF]` Add smoke timing assertion (`100 cases x N=3 < 500 ms`), run full checks, update `README.md` to match actual CLI `--help` output; open PR #6.
 
 ## Verification Gate (End of Phase 1)
-- [ ] Run full check suite + `gitleaks` after final edit and record real output.
-- [ ] Document explicitly: (1) what still feels fragile, (2) what could not be verified yet.
+- [x] Run full check suite + `gitleaks` after final edit and record real output.
+- [x] Document explicitly: (1) what still feels fragile, (2) what could not be verified yet.
 - [ ] Human review & approval before proposing Phase 2 (`specs/phase2-spec.md`).
