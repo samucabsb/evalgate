@@ -11,8 +11,12 @@ license = { text = "MIT" }
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.14",
+  "argon2-cffi>=23.1",
+  "fastapi>=0.115",
   "psycopg[binary]>=3.2",
+  "pydantic>=2.10",
   "sqlalchemy[asyncio]>=2.0",
+  "uvicorn>=0.32",
 ]
 
 [project.scripts]
@@ -23,6 +27,7 @@ packages = ["src/evalgate"]
 
 [dependency-groups]
 dev = [
+  "httpx>=0.28",
   "import-linter>=2.1",
   "mypy>=1.15",
   "pytest>=8.3",
@@ -61,6 +66,7 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 mypy_path = "src"
 packages = ["evalgate"]
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -86,6 +92,16 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Clean Architecture API layers"
+type = "layers"
+layers = [
+  "evalgate.api",
+  "evalgate.infrastructure",
+  "evalgate.application",
+  "evalgate.domain",
+]
+
+[[tool.importlinter.contracts]]
 name = "Pure stdlib domain and application"
 type = "forbidden"
 source_modules = [
@@ -96,4 +112,9 @@ forbidden_modules = [
   "sqlalchemy",
   "psycopg",
   "alembic",
+  "fastapi",
+  "pydantic",
+  "argon2",
+  "uvicorn",
+  "httpx",
 ]
