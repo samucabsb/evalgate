@@ -17,16 +17,27 @@ from evalgate.domain.models import (
     format_decimal,
     quantize_decimal,
 )
-from evalgate.infrastructure.integrity import IntegrityError, canonicalize_utf8_lf
+from evalgate.infrastructure.integrity import (
+    DEFAULT_MAX_ARTIFACT_BYTES,
+    IntegrityError,
+    canonicalize_utf8_lf,
+)
 
 
 def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"non-RFC 8259 JSON constant: {token}")
 
 
-def _load_json_object(path: Path) -> dict[str, Any]:
+def _load_json_object(
+    path: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_ARTIFACT_BYTES,
+) -> dict[str, Any]:
     if not path.is_file():
         raise IntegrityError(f"file not found: {path}")
+    size = path.stat().st_size
+    if size > max_bytes:
+        raise IntegrityError(f"file exceeds max size limit ({size} > {max_bytes} bytes)")
     text = canonicalize_utf8_lf(path.read_bytes())
     try:
         parsed = json.loads(text, parse_constant=_reject_json_constant)
@@ -35,6 +46,42 @@ def _load_json_object(path: Path) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise IntegrityError(f"JSON root must be an object: {path.name}")
     return parsed
+
+
+def _require_key(mapping: dict[str, Any], key: str, context: str) -> Any:
+    if key not in mapping:
+        raise IntegrityError(f"missing required field '{key}' in {context}")
+    return mapping[key]
+
+
+def _require_str(value: Any, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise IntegrityError(f"{field_name} must be a string, got {type(value).__name__}")
+    return value
+
+
+def _require_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise IntegrityError(f"{field_name} must be an int (not bool)")
+    return value
+
+
+def _require_bool(value: Any, field_name: str) -> bool:
+    if not isinstance(value, bool):
+        raise IntegrityError(f"{field_name} must be a bool")
+    return value
+
+
+def _require_dict(value: Any, field_name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise IntegrityError(f"{field_name} must be a JSON object")
+    return value
+
+
+def _require_list(value: Any, field_name: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise IntegrityError(f"{field_name} must be a JSON array")
+    return value
 
 
 def _parse_decimal(value: Any, field_name: str) -> Decimal:
@@ -80,68 +127,124 @@ def run_artifact_to_json(artifact: RunArtifact) -> str:
     return json.dumps(payload, indent=2, allow_nan=False) + "\n"
 
 
-def load_run_artifact(path: Path) -> RunArtifact:
+def load_run_artifact(
+    path: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_ARTIFACT_BYTES,
+) -> RunArtifact:
     """Load and validate a serialized RunArtifact JSON file."""
-    data = _load_json_object(path)
-    cost = data["cost_report"]
-    raw_cost_ok = cost["cost_per_successful_task"]
-    cost_report = CostReport(
-        task_count=int(cost["task_count"]),
-        succeeded_tasks=int(cost["succeeded_tasks"]),
-        tokens_in=int(cost["tokens_in"]),
-        tokens_out=int(cost["tokens_out"]),
-        cached_tokens=int(cost["cached_tokens"]),
-        cache_hit_ratio=_parse_decimal(cost["cache_hit_ratio"], "cache_hit_ratio"),
-        total_usd=_parse_decimal(cost["total_usd"], "total_usd"),
-        usd_per_task=_parse_decimal(cost["usd_per_task"], "usd_per_task"),
-        cost_per_successful_task=(
-            None if raw_cost_ok is None else _parse_decimal(raw_cost_ok, "cost_per_successful_task")
-        ),
-    )
+    data = _load_json_object(path, max_bytes=max_bytes)
+    ctx = path.name
+    cost = _require_dict(_require_key(data, "cost_report", ctx), "cost_report")
+    raw_cost_ok = _require_key(cost, "cost_per_successful_task", "cost_report")
+    raw_created_at = _require_str(_require_key(data, "created_at", ctx), "created_at")
+    try:
+        created_at = datetime.fromisoformat(raw_created_at)
+    except ValueError as exc:
+        raise IntegrityError(f"invalid ISO timestamp for created_at: {exc}") from exc
+
+    raw_samples = _require_dict(_require_key(data, "metric_samples", ctx), "metric_samples")
     metric_samples = {
-        str(name): tuple(_parse_decimal(v, f"metric_samples.{name}") for v in vals)
-        for name, vals in data["metric_samples"].items()
+        _require_str(name, "metric_samples key"): tuple(
+            _parse_decimal(v, f"metric_samples.{name}")
+            for v in _require_list(vals, f"metric_samples.{name}")
+        )
+        for name, vals in raw_samples.items()
     }
-    case_outcomes = tuple(
-        CaseOutcome(case_id=item["case_id"], passed=item["passed"])
-        for item in data["case_outcomes"]
-    )
-    return RunArtifact(
-        run_id=str(data["run_id"]),
-        provider=str(data["provider"]),
-        dataset_sha256=str(data["dataset_sha256"]),
-        manifest_sha256=str(data["manifest_sha256"]),
-        created_at=datetime.fromisoformat(str(data["created_at"])),
-        repeats=int(data["repeats"]),
-        seed=int(data["seed"]),
-        case_count=int(data["case_count"]),
-        latency_p50_ms=_parse_decimal(data["latency_p50_ms"], "latency_p50_ms"),
-        latency_p95_ms=_parse_decimal(data["latency_p95_ms"], "latency_p95_ms"),
-        cost_report=cost_report,
-        metric_samples=metric_samples,
-        case_outcomes=case_outcomes,
-    )
+
+    raw_outcomes = _require_list(_require_key(data, "case_outcomes", ctx), "case_outcomes")
+    outcomes: list[CaseOutcome] = []
+    for idx, item in enumerate(raw_outcomes):
+        obj = _require_dict(item, f"case_outcomes[{idx}]")
+        cid = _require_str(_require_key(obj, "case_id", f"case_outcomes[{idx}]"), "case_id")
+        passed = _require_bool(_require_key(obj, "passed", f"case_outcomes[{idx}]"), "passed")
+        try:
+            outcomes.append(CaseOutcome(case_id=cid, passed=passed))
+        except DomainValidationError as exc:
+            raise IntegrityError(f"invalid case_outcomes[{idx}]: {exc}") from exc
+
+    try:
+        cost_report = CostReport(
+            task_count=_require_int(_require_key(cost, "task_count", "cost_report"), "task_count"),
+            succeeded_tasks=_require_int(
+                _require_key(cost, "succeeded_tasks", "cost_report"), "succeeded_tasks"
+            ),
+            tokens_in=_require_int(_require_key(cost, "tokens_in", "cost_report"), "tokens_in"),
+            tokens_out=_require_int(_require_key(cost, "tokens_out", "cost_report"), "tokens_out"),
+            cached_tokens=_require_int(
+                _require_key(cost, "cached_tokens", "cost_report"), "cached_tokens"
+            ),
+            cache_hit_ratio=_parse_decimal(
+                _require_key(cost, "cache_hit_ratio", "cost_report"), "cache_hit_ratio"
+            ),
+            total_usd=_parse_decimal(_require_key(cost, "total_usd", "cost_report"), "total_usd"),
+            usd_per_task=_parse_decimal(
+                _require_key(cost, "usd_per_task", "cost_report"), "usd_per_task"
+            ),
+            cost_per_successful_task=(
+                None
+                if raw_cost_ok is None
+                else _parse_decimal(raw_cost_ok, "cost_per_successful_task")
+            ),
+        )
+        return RunArtifact(
+            run_id=_require_str(_require_key(data, "run_id", ctx), "run_id"),
+            provider=_require_str(_require_key(data, "provider", ctx), "provider"),
+            dataset_sha256=_require_str(
+                _require_key(data, "dataset_sha256", ctx), "dataset_sha256"
+            ),
+            manifest_sha256=_require_str(
+                _require_key(data, "manifest_sha256", ctx), "manifest_sha256"
+            ),
+            created_at=created_at,
+            repeats=_require_int(_require_key(data, "repeats", ctx), "repeats"),
+            seed=_require_int(_require_key(data, "seed", ctx), "seed"),
+            case_count=_require_int(_require_key(data, "case_count", ctx), "case_count"),
+            latency_p50_ms=_parse_decimal(
+                _require_key(data, "latency_p50_ms", ctx), "latency_p50_ms"
+            ),
+            latency_p95_ms=_parse_decimal(
+                _require_key(data, "latency_p95_ms", ctx), "latency_p95_ms"
+            ),
+            cost_report=cost_report,
+            metric_samples=metric_samples,
+            case_outcomes=tuple(outcomes),
+        )
+    except DomainValidationError as exc:
+        raise IntegrityError(f"invalid run artifact {ctx}: {exc}") from exc
 
 
-def load_ratchet_policy(path: Path) -> RatchetPolicy:
+def load_ratchet_policy(
+    path: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_ARTIFACT_BYTES,
+) -> RatchetPolicy:
     """Load a RatchetPolicy JSON file without mutating it (G-03)."""
-    data = _load_json_object(path)
+    data = _load_json_object(path, max_bytes=max_bytes)
+    raw_thresholds = _require_dict(data.get("thresholds", {}), "thresholds")
+    raw_floor = _require_dict(data.get("known_floor", {}), "known_floor")
+    raw_failures = _require_list(data.get("known_failure", []), "known_failure")
+    raw_lower = _require_list(data.get("lower_is_better", []), "lower_is_better")
+
     thresholds = tuple(
-        (str(k), _parse_decimal(v, f"thresholds.{k}"))
-        for k, v in data.get("thresholds", {}).items()
+        (_require_str(k, "thresholds key"), _parse_decimal(v, f"thresholds.{k}"))
+        for k, v in raw_thresholds.items()
     )
     known_floor = tuple(
-        (str(k), _parse_decimal(v, f"known_floor.{k}"))
-        for k, v in data.get("known_floor", {}).items()
+        (_require_str(k, "known_floor key"), _parse_decimal(v, f"known_floor.{k}"))
+        for k, v in raw_floor.items()
     )
-    known_failure = tuple(str(c) for c in data.get("known_failure", []))
-    lower_is_better = tuple(str(m) for m in data.get("lower_is_better", []))
-    return RatchetPolicy(
-        thresholds=thresholds,
-        known_floor=known_floor,
-        known_failure=known_failure,
-        lower_is_better=lower_is_better,
-    )
+    known_failure = tuple(_require_str(c, "known_failure item") for c in raw_failures)
+    lower_is_better = tuple(_require_str(m, "lower_is_better item") for m in raw_lower)
+    try:
+        return RatchetPolicy(
+            thresholds=thresholds,
+            known_floor=known_floor,
+            known_failure=known_failure,
+            lower_is_better=lower_is_better,
+        )
+    except DomainValidationError as exc:
+        raise IntegrityError(f"invalid ratchet policy {path.name}: {exc}") from exc
 
 
 def render_run_markdown(artifact: RunArtifact) -> str:

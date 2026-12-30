@@ -123,6 +123,57 @@ def test_cli_run_writes_immutable_lf_reports_and_refuses_overwrite(
     assert "exists" in capsys.readouterr().err.lower()
 
 
+def test_cli_run_rejects_traversal_run_id_and_preexisting_md(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out_dir = tmp_path / "safe_out"
+    bad_id_code = main(
+        [
+            "run",
+            "--provider",
+            "stub",
+            "--root",
+            str(FIXTURE_DIR),
+            "--dataset",
+            "golden.jsonl",
+            "--manifest",
+            "manifest.json",
+            "--out",
+            str(out_dir),
+            "--run-id",
+            "../escape",
+        ]
+    )
+    assert bad_id_code == 1
+    assert "run_id" in capsys.readouterr().err.lower()
+    assert not (tmp_path / "escape.json").exists()
+
+    # Pre-existing .md must block BEFORE writing .json (no partial state)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "partial.md").write_bytes(b"# existing\n")
+    preexisting_md_code = main(
+        [
+            "run",
+            "--provider",
+            "stub",
+            "--root",
+            str(FIXTURE_DIR),
+            "--dataset",
+            "golden.jsonl",
+            "--manifest",
+            "manifest.json",
+            "--out",
+            str(out_dir),
+            "--run-id",
+            "partial",
+        ]
+    )
+    assert preexisting_md_code == 1
+    assert "exists" in capsys.readouterr().err.lower()
+    assert not (out_dir / "partial.json").exists()
+
+
 def test_cli_compare_json_markdown_and_dataset_mismatch_g02(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

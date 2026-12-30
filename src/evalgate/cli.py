@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,6 +19,7 @@ from evalgate.infrastructure.integrity import (
     IntegrityError,
     load_golden_dataset,
     load_prompt_manifest,
+    resolve_safe_path,
 )
 from evalgate.infrastructure.reporting import (
     load_ratchet_policy,
@@ -29,6 +31,8 @@ from evalgate.infrastructure.reporting import (
     write_immutable_text,
 )
 from evalgate.infrastructure.stub_provider import StubProvider
+
+_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -86,6 +90,13 @@ def _handle_verify(args: argparse.Namespace) -> int:
 
 
 def _handle_run(args: argparse.Namespace) -> int:
+    if not _RUN_ID_RE.fullmatch(args.run_id):
+        raise DomainValidationError("invalid run_id: must match [A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+    json_path = resolve_safe_path(args.out, f"{args.run_id}.json")
+    md_path = resolve_safe_path(args.out, f"{args.run_id}.md")
+    if json_path.exists() or md_path.exists():
+        raise FileExistsError(f"report already exists for run_id '{args.run_id}'")
+
     reader = FileSystemArtifactReader(args.root)
     cases, dataset_sha = load_golden_dataset(reader, args.dataset)
     _manifest, manifest_sha = load_prompt_manifest(reader, args.manifest)
@@ -100,8 +111,6 @@ def _handle_run(args: argparse.Namespace) -> int:
         repeats=args.repeats,
         seed=args.seed,
     )
-    json_path = args.out / f"{args.run_id}.json"
-    md_path = args.out / f"{args.run_id}.md"
     write_immutable_text(json_path, run_artifact_to_json(artifact))
     write_immutable_text(md_path, render_run_markdown(artifact))
     print(f"SAVED {json_path} {md_path}")

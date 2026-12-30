@@ -207,3 +207,22 @@ def test_compare_run_artifacts_enforces_dataset_hash_mismatch_g02() -> None:
     )
     assert strict.decision.status is GateStatus.WARN
     assert strict.decision.exit_code == 1
+
+
+def test_execute_eval_run_uses_dynamic_recall_k_label() -> None:
+    case = EvalCase(case_id="c-k3", query="q", relevant_doc_ids=("d1",))
+    artifact = execute_eval_run(
+        run_id="run-k3",
+        provider_name="stub",
+        provider=_FakeProvider(),
+        cases=(case,),
+        dataset_sha256=SHA_A,
+        manifest_sha256=SHA_B,
+        pricing=PRICING,
+        repeats=1,
+        seed=1,
+        k=3,
+        created_at=UTC_NOW,
+    )
+    assert "recall@3" in artifact.metric_samples
+    assert "recall@5" not in artifact.metric_samples

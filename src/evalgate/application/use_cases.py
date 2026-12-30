@@ -143,7 +143,7 @@ def execute_eval_run(
             passed = resp.succeeded and gen.passed
             if not passed:
                 case_passed[case.case_id] = False
-            if gen.passed and resp.succeeded:
+            if passed:
                 rep_gen_pass += 1
 
             if retrieval.recall_at_k is not None:
@@ -185,7 +185,7 @@ def execute_eval_run(
         ),
     }
     if recalls:
-        metric_samples["recall@5"] = tuple(recalls)
+        metric_samples[f"recall@{k}"] = tuple(recalls)
     if mrrs:
         metric_samples["mrr"] = tuple(mrrs)
     if precisions:
