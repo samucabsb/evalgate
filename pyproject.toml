@@ -9,7 +9,11 @@ description = "Deterministic CI/CD evaluation gate for AI/LLM changes"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.14"
-dependencies = []
+dependencies = [
+  "alembic>=1.14",
+  "psycopg[binary]>=3.2",
+  "sqlalchemy[asyncio]>=2.0",
+]
 
 [project.scripts]
 evalgate = "evalgate.cli:main"
@@ -22,6 +26,7 @@ dev = [
   "import-linter>=2.1",
   "mypy>=1.15",
   "pytest>=8.3",
+  "pytest-asyncio>=0.25",
   "pytest-cov>=6.0",
   "ruff>=0.9",
 ]
@@ -59,10 +64,16 @@ packages = ["evalgate"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "postgres: tests requiring a real PostgreSQL instance (EVALGATE_TEST_DATABASE_URL)",
+]
 addopts = "-q --strict-markers --cov=evalgate --cov-report=term-missing --cov-fail-under=85"
 
 [tool.importlinter]
 root_package = "evalgate"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Clean Architecture layers"
@@ -72,4 +83,17 @@ layers = [
   "evalgate.infrastructure",
   "evalgate.application",
   "evalgate.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Pure stdlib domain and application"
+type = "forbidden"
+source_modules = [
+  "evalgate.domain",
+  "evalgate.application",
+]
+forbidden_modules = [
+  "sqlalchemy",
+  "psycopg",
+  "alembic",
 ]
