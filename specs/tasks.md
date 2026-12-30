@@ -22,9 +22,9 @@
 - [x] **3.3** `[REFACTOR]` Check determinism and branch coverage; open PR #3.
 
 ## Slice 4 — Integrity Verification & Stub Provider (`feat/infra-integrity-stub`)
-- [ ] **4.1** `[RED]` Tests for canonical UTF-8/LF `.sha256` sidecar verification (valid, CRLF-normalized match, tampered byte, missing sidecar, path traversal, symlink escape, oversized file, bad UTF-8, invalid JSONL line) and seeded `StubProvider` determinism (repeatability + latency/error simulation).
-- [ ] **4.2** `[GREEN]` Implement `application/ports.py`, `infrastructure/integrity.py`, and `infrastructure/stub_provider.py`.
-- [ ] **4.3** `[REFACTOR]` Verify no `infrastructure` import leaks into `domain/` or `application/`; open PR #4.
+- [x] **4.1** `[RED]` Tests for canonical UTF-8/LF `.sha256` sidecar verification (valid, CRLF-normalized match, tampered byte, missing sidecar, path traversal, symlink escape, oversized file, bad UTF-8, invalid JSONL line) and seeded `StubProvider` determinism (repeatability + latency/error simulation).
+- [x] **4.2** `[GREEN]` Implement `application/ports.py`, `infrastructure/integrity.py`, and `infrastructure/stub_provider.py`.
+- [x] **4.3** `[REFACTOR]` Verify no `infrastructure` import leaks into `domain/` or `application/`; open PR #4.
 
 ## Slice 5 — Use Cases, CLI, Reporting & Synthetic Fixture (`feat/cli-e2e`)
 - [ ] **5.1** `[RED]` Integration tests for `evalgate verify-dataset`, `evalgate run --provider stub`, and `evalgate compare` (JSON & Markdown output, exit codes `0`/`1`, dataset mismatch blocked unless `--allow-dataset-mismatch`, refuse overwriting existing report, tiny synthetic fixture `< 10 KB`).
