@@ -1,0 +1,105 @@
+name: Performance & Soak (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: k6 load profile (deterministic stub provider)
+        required: true
+        type: choice
+        options:
+          - load
+          - spike
+          - soak
+        default: load
+      soak_duration:
+        description: Duration used when profile=soak (e.g., 15m, 30m)
+        required: false
+        type: string
+        default: 15m
+
+permissions:
+  contents: read
+
+jobs:
+  k6-perf:
+    name: k6 (${{ inputs.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evalgate
+          POSTGRES_PASSWORD: evalgate
+          POSTGRES_DB: evalgate_perf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U evalgate -d evalgate_perf"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install runtime dependencies and migrate database
+        env:
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_perf
+        run: |
+          uv sync --frozen --no-dev
+          uv run --no-dev alembic upgrade head
+
+      - name: Run k6 profile against deterministic stub API
+        shell: bash
+        env:
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_perf
+          EVALGATE_REDIS_URL: redis://127.0.0.1:6379/0
+          APP_ENV: local
+          PROFILE: ${{ inputs.profile }}
+          SOAK_DURATION: ${{ inputs.soak_duration }}
+        run: |
+          set -euo pipefail
+          uv run --no-dev uvicorn evalgate.api:create_runtime_app --factory --host 127.0.0.1 --port 8080 > /tmp/evalgate-perf.log 2>&1 &
+          API_PID=$!
+          trap 'kill "${API_PID}" 2>/dev/null || true; tail -n 50 /tmp/evalgate-perf.log || true' EXIT
+
+          for _ in $(seq 1 20); do
+            if curl --max-time 3 -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl --max-time 3 -fsS http://127.0.0.1:8080/health/ready
+
+          mkdir -p perf-results
+          docker run --rm --network host \
+            -v "${GITHUB_WORKSPACE}/perf/k6:/scripts:ro" \
+            -v "${GITHUB_WORKSPACE}/perf-results:/results" \
+            -e BASE_URL=http://127.0.0.1:8080 \
+            -e PROFILE="${PROFILE}" \
+            -e SOAK_DURATION="${SOAK_DURATION}" \
+            grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 \
+            run --summary-export=/results/summary.json /scripts/evalgate.js
+
+      - name: Upload k6 summary artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: k6-${{ inputs.profile }}-summary
+          path: perf-results/summary.json
+          retention-days: 7
