@@ -21,6 +21,7 @@ from evalgate.domain.statistics import compute_noise_floor
 from evalgate.infrastructure.db.models import EvalDatasetRow
 from evalgate.infrastructure.db.repositories import DuplicateRunError, TenantRepository
 from evalgate.infrastructure.db.session import create_async_db_engine, create_session_factory
+from evalgate.infrastructure.observability import get_tracer
 from evalgate.infrastructure.outbox import OutboxRepository
 from evalgate.infrastructure.stub_provider import StubProvider
 from evalgate.worker.circuit_breaker import CircuitBreaker
@@ -159,16 +160,18 @@ async def process_outbox_job(
         return True
 
     try:
-        async with asyncio.timeout(timeout_seconds), session_factory() as session:
-            if job_type == "eval_run":
-                await _execute_eval_run_job(session, org_id, payload)
-            elif job_type == "github_pr_comment":
-                if github_comment_handler is not None:
-                    await github_comment_handler(payload)
-            else:
-                raise ValueError(f"unsupported job_type: {job_type}")
-            await OutboxRepository(session).mark_completed(job_id)
-            await session.commit()
+        with get_tracer("evalgate.worker").start_as_current_span("outbox.process_job") as span:
+            span.set_attribute("evalgate.job_type", job_type)
+            async with asyncio.timeout(timeout_seconds), session_factory() as session:
+                if job_type == "eval_run":
+                    await _execute_eval_run_job(session, org_id, payload)
+                elif job_type == "github_pr_comment":
+                    if github_comment_handler is not None:
+                        await github_comment_handler(payload)
+                else:
+                    raise ValueError(f"unsupported job_type: {job_type}")
+                await OutboxRepository(session).mark_completed(job_id)
+                await session.commit()
         breaker.record_success()
     except (
         SQLAlchemyError,

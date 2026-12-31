@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from evalgate.application.use_cases import (
     compare_run_artifacts,
     execute_eval_run,
 )
+from evalgate.domain.drift import DEFAULT_MIN_SAMPLE_SIZE, compute_psi
 from evalgate.domain.gate import CaseOutcome
 from evalgate.domain.models import (
     CostReport,
@@ -114,6 +115,14 @@ class CompareRequest(BaseModel):
     lower_is_better: list[str] = Field(default_factory=list)
     allow_dataset_mismatch: bool = False
     strict_warn: bool = False
+
+
+class DriftRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    expected_counts: list[int] = Field(min_length=2, max_length=200)
+    actual_counts: list[int] = Field(min_length=2, max_length=200)
+    min_sample_size: int = Field(default=DEFAULT_MIN_SAMPLE_SIZE, ge=1)
 
 
 def canonical_dataset_payload(cases: Sequence[EvalCasePayload]) -> tuple[list[dict[str, Any]], str]:
@@ -333,6 +342,7 @@ async def create_dataset(
 @router.post("/runs", status_code=201)
 async def create_run(
     payload: CreateRunRequest,
+    request: Request,
     auth: AuthContext = Depends(require_roles("owner", "editor")),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> dict[str, Any]:
@@ -407,6 +417,7 @@ async def create_run(
         .scalars()
         .all()
     )
+    request.app.state.metrics.record_eval_run(provider=artifact.provider, cost_usd=cost.total_usd)
     return _serialize_run(row, snaps)
 
 
@@ -482,6 +493,7 @@ async def list_runs(
 @router.post("/compare")
 async def compare_runs(
     payload: CompareRequest,
+    request: Request,
     auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> dict[str, Any]:
@@ -533,4 +545,28 @@ async def compare_runs(
         )
     except DomainValidationError as exc:
         raise ApiProblem(status=422, title="Validation Error", detail=str(exc)) from exc
+    request.app.state.metrics.record_gate_decision(status=str(report.decision.status))
     return _serialize_comparison(report)
+
+
+@router.post("/drift")
+async def evaluate_drift(
+    payload: DriftRequest,
+    _auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008
+) -> dict[str, Any]:
+    try:
+        drift = compute_psi(
+            payload.expected_counts,
+            payload.actual_counts,
+            min_sample_size=payload.min_sample_size,
+        )
+    except DomainValidationError as exc:
+        raise ApiProblem(status=422, title="Validation Error", detail=str(exc)) from exc
+    return {
+        "psi": None if drift.psi is None else format_decimal(drift.psi),
+        "status": str(drift.status),
+        "expected_total": drift.expected_total,
+        "actual_total": drift.actual_total,
+        "min_sample_size": drift.min_sample_size,
+        "bin_count": drift.bin_count,
+    }

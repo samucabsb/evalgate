@@ -1,5 +1,8 @@
 """Pure domain models, metrics, statistics, economics, and ratchet gate rules."""
 
+from evalgate.domain.drift import DriftReport as DriftReport
+from evalgate.domain.drift import DriftStatus as DriftStatus
+from evalgate.domain.drift import compute_psi as compute_psi
 from evalgate.domain.economics import compute_cost_report as compute_cost_report
 from evalgate.domain.economics import compute_task_cost_usd as compute_task_cost_usd
 from evalgate.domain.gate import CaseOutcome as CaseOutcome

@@ -34,6 +34,8 @@ class ApiSettings:
     max_body_bytes: int = 2 * 1024 * 1024
     github_webhook_secret: str = ""
     allow_external_provider: bool = False
+    metrics_token: str = ""
+    otlp_endpoint: str = ""
 
     def __post_init__(self) -> None:
         for origin in self.cors_origins:
