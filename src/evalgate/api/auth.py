@@ -19,11 +19,11 @@ _HASHER = PasswordHasher()
 _DUMMY_HASH: str | None = None
 
 
-def get_dummy_password_hash() -> str:
-    """Return a lazily computed Argon2id hash to equalize unknown-user login timing."""
+async def get_dummy_password_hash() -> str:
+    """Return a lazily computed Argon2id hash off the event loop for login timing parity."""
     global _DUMMY_HASH
     if _DUMMY_HASH is None:
-        _DUMMY_HASH = _HASHER.hash("evalgate-dummy-timing-guard")
+        _DUMMY_HASH = await asyncio.to_thread(_hash_sync, "evalgate-dummy-timing-guard")
     return _DUMMY_HASH
 
 

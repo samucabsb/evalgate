@@ -29,6 +29,14 @@ class ApiSettings:
     max_concurrent_writes: int = 16
     max_body_bytes: int = 2 * 1024 * 1024
 
+    def __post_init__(self) -> None:
+        for origin in self.cors_origins:
+            stripped = origin.strip()
+            if not stripped:
+                raise ValueError("cors_origins must not contain blank entries")
+            if stripped == "*":
+                raise ValueError("wildcard '*' is forbidden in cors_origins")
+
     @property
     def cookie_secure(self) -> bool:
         return self.app_env != "local"
