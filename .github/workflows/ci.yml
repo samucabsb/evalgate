@@ -53,6 +53,14 @@ jobs:
       - name: Smoke import without dev dependencies
         run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api; assert evalgate.__version__ and db.Base and api.create_app"
 
+      - name: Bandit static security scan
+        if: matrix.python-version == '3.12'
+        run: uv run bandit -r src -ll -q
+
+      - name: Dependency vulnerability audit (pip-audit)
+        if: matrix.python-version == '3.12'
+        run: uv run pip-audit --strict
+
   postgres-integration:
     name: PostgreSQL 17 Integration
     runs-on: ubuntu-24.04
@@ -159,9 +167,115 @@ jobs:
                   if not sha40_re.match(target):
                       errors.append(f"UNPINNED ACTION in {wf}: {target}")
 
+          dockerfile = pathlib.Path("Dockerfile")
+          if dockerfile.is_file():
+              text = dockerfile.read_text(encoding="utf-8")
+              stage_re = re.compile(r"^\s*FROM\s+(\S+)(?:\s+AS\s+(\S+))?", re.I | re.M)
+              copy_re = re.compile(r"^\s*COPY\s+.*--from=(\S+)", re.I | re.M)
+              digest_re = re.compile(r"@sha256:[0-9a-f]{64}$")
+              stages: set[str] = set()
+              for image, alias in stage_re.findall(text):
+                  if image not in stages and not digest_re.search(image):
+                      errors.append(f"UNPINNED DOCKER BASE IMAGE: {image}")
+                  if alias:
+                      stages.add(alias)
+              for source in copy_re.findall(text):
+                  if source not in stages and not digest_re.search(source):
+                      errors.append(f"UNPINNED DOCKER COPY --from IMAGE: {source}")
+
           if errors:
               for err in errors:
                   print(f"::error::{err}")
               sys.exit(1)
-          print(f"OK: {len(files)} tracked files passed size, non-empty, and SHA-40 checks.")
+          print(f"OK: {len(files)} tracked files passed size, non-empty, SHA-40, and Dockerfile digest checks.")
           PY
+
+  docker-smoke-trivy:
+    name: Docker Smoke & Trivy
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evalgate
+          POSTGRES_PASSWORD: evalgate
+          POSTGRES_DB: evalgate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U evalgate -d evalgate_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build non-root runtime image
+        run: docker build -t evalgate:ci .
+
+      - name: Verify non-root UID 10001
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL_UID="$(docker run --rm --entrypoint id evalgate:ci -u)"
+          test "${ACTUAL_UID}" = "10001"
+          echo "OK: container runs as UID ${ACTUAL_UID}"
+
+      - name: Run Alembic migrations inside container
+        run: >-
+          docker run --rm --network host
+          -e EVALGATE_DATABASE_URL="postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test"
+          evalgate:ci alembic upgrade head
+
+      - name: Smoke test create_runtime_app() against Postgres 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name evalgate-smoke --network host \
+            -e EVALGATE_DATABASE_URL="postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test" \
+            -e APP_ENV=production \
+            -e COMMIT_SHA="${GITHUB_SHA}" \
+            -e PORT=8080 \
+            evalgate:ci
+
+          for _ in $(seq 1 20); do
+            if curl --max-time 3 -fsS http://127.0.0.1:8080/health/live >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          READY_BODY="$(curl --max-time 3 -sS -w '\n%{http_code}' http://127.0.0.1:8080/health/ready)"
+          READY_CODE="$(echo "${READY_BODY}" | tail -n1)"
+          test "${READY_CODE}" = "200"
+          echo "${READY_BODY}" | grep -q '"ready"'
+
+          STATUS_BODY="$(curl --max-time 3 -sS -w '\n%{http_code}' http://127.0.0.1:8080/status)"
+          STATUS_CODE="$(echo "${STATUS_BODY}" | tail -n1)"
+          test "${STATUS_CODE}" = "200"
+          echo "${STATUS_BODY}" | grep -q '"env":"production"'
+          echo "${STATUS_BODY}" | grep -q "\"commit_sha\":\"${GITHUB_SHA}\""
+
+          DOCS_HEADERS="$(mktemp)"
+          DOCS_CODE="$(curl --max-time 3 -sS -D "${DOCS_HEADERS}" -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/docs)"
+          test "${DOCS_CODE}" = "404"
+          grep -iq 'content-type:.*application/problem+json' "${DOCS_HEADERS}"
+          rm -f "${DOCS_HEADERS}"
+          echo "OK: /health/ready=200, /status=200 (production + commit_sha), /docs=404 (RFC 9457)"
+
+      - name: Cleanup smoke container
+        if: always()
+        shell: bash
+        run: |
+          docker logs evalgate-smoke || true
+          docker rm -f evalgate-smoke || true
+
+      - name: Trivy scan (pinned digest, CRITICAL with fix blocks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save evalgate:ci -o "${RUNNER_TEMP}/evalgate-ci.tar"
+          docker run --rm \
+            -v "${RUNNER_TEMP}/evalgate-ci.tar:/image.tar:ro" \
+            ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --severity CRITICAL --ignore-unfixed --exit-code 1

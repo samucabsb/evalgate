@@ -29,11 +29,12 @@ from evalgate.infrastructure.db.session import (
 )
 
 logger = logging.getLogger("evalgate.api")
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
 _GUARDED_WRITE_PATHS = frozenset({"/v1/datasets", "/v1/runs", "/v1/compare"})
 
 
 class PreBodyGuardMiddleware:
-    """Pure ASGI guard rejecting oversized bodies (413) and saturation (503) pre-body."""
+    """Pure ASGI guard capping body size (Content-Length + streaming) and write concurrency."""
 
     def __init__(
         self,
@@ -47,15 +48,16 @@ class PreBodyGuardMiddleware:
         self._max_body_bytes = max_body_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope.get("method") != "POST"
-            or scope.get("path") not in _GUARDED_WRITE_PATHS
-        ):
+        if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
 
+        method = str(scope.get("method", ""))
         path = str(scope.get("path", "/"))
+        if method not in _BODY_METHODS:
+            await self._app(scope, receive, send)
+            return
+
         for key, value in scope.get("headers", ()):
             if key.lower() == b"content-length":
                 try:
@@ -80,19 +82,62 @@ class PreBodyGuardMiddleware:
                     return
                 break
 
-        if self._semaphore.locked():
-            resp = problem_response(
-                status=503,
-                title="Service Unavailable",
-                detail="Server write capacity saturated. Retry shortly.",
-                instance=path,
-                headers={"Retry-After": "5"},
-            )
-            await resp(scope, receive, send)
+        received = 0
+        exceeded = False
+        sent_413 = False
+
+        async def _guarded_receive() -> dict[str, Any]:
+            nonlocal received, exceeded
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > self._max_body_bytes:
+                    exceeded = True
+                    return {"type": "http.request", "body": b"", "more_body": False}
+            return dict(message)
+
+        async def _guarded_send(message: Any) -> None:
+            nonlocal sent_413
+            if exceeded:
+                if not sent_413:
+                    sent_413 = True
+                    resp = problem_response(
+                        status=413,
+                        title="Payload Too Large",
+                        detail=f"Request body exceeds {self._max_body_bytes} bytes.",
+                        instance=path,
+                    )
+                    await resp(scope, receive, send)
+                return
+            await send(message)
+
+        async def _run() -> None:
+            await self._app(scope, _guarded_receive, _guarded_send)
+            if exceeded and not sent_413:
+                resp = problem_response(
+                    status=413,
+                    title="Payload Too Large",
+                    detail=f"Request body exceeds {self._max_body_bytes} bytes.",
+                    instance=path,
+                )
+                await resp(scope, receive, send)
+
+        if method == "POST" and path in _GUARDED_WRITE_PATHS:
+            if self._semaphore.locked():
+                resp = problem_response(
+                    status=503,
+                    title="Service Unavailable",
+                    detail="Server write capacity saturated. Retry shortly.",
+                    instance=path,
+                    headers={"Retry-After": "5"},
+                )
+                await resp(scope, receive, send)
+                return
+            async with self._semaphore:
+                await _run()
             return
 
-        async with self._semaphore:
-            await self._app(scope, receive, send)
+        await _run()
 
 
 def create_app(

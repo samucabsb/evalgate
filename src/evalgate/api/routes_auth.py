@@ -127,7 +127,7 @@ async def login(
         await session.execute(select(UserRow).where(UserRow.email == email))
     ).scalar_one_or_none()
     if user is None:
-        await verify_password(get_dummy_password_hash(), payload.password)
+        await verify_password(await get_dummy_password_hash(), payload.password)
         raise ApiProblem(status=401, title="Unauthorized", detail="Invalid email or password.")
     if not await verify_password(user.password_hash, payload.password):
         raise ApiProblem(status=401, title="Unauthorized", detail="Invalid email or password.")

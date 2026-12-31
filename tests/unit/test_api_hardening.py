@@ -198,9 +198,49 @@ async def test_api_key_prefix_uses_12_hex_chars_and_dummy_hash_verifies() -> Non
     assert re.fullmatch(r"eg_live_[0-9a-f]{12}", prefix), prefix
     assert plaintext.startswith(f"{prefix}_")
 
-    dummy_hash = get_dummy_password_hash()
+    dummy_hash = await get_dummy_password_hash()
+    cached_hash = await get_dummy_password_hash()
+    assert dummy_hash == cached_hash
     assert dummy_hash.startswith("$argon2id$")
     assert await verify_password(dummy_hash, "wrong-password-attempt") is False
+
+
+def test_api_settings_rejects_wildcard_or_blank_cors_origin() -> None:
+    with pytest.raises(ValueError, match="wildcard"):
+        ApiSettings(cors_origins=("*",))
+    with pytest.raises(ValueError, match="wildcard"):
+        ApiSettings(cors_origins=("https://app.evalgate.dev", " * "))
+    with pytest.raises(ValueError, match="blank"):
+        ApiSettings(cors_origins=("   ",))
+
+
+async def test_pre_body_guard_caps_chunked_streaming_body_on_all_write_methods() -> None:
+    app, client = _build_client(
+        settings=ApiSettings(
+            app_env="production",
+            max_body_bytes=128,
+        )
+    )
+
+    async def _fake_session() -> Any:
+        yield object()
+
+    app.dependency_overrides[get_db_session] = _fake_session
+
+    async def _chunked_body() -> Any:
+        yield b'{"email":"'
+        yield b"a" * 200
+        yield b'"}'
+
+    async with client:
+        resp = await client.post(
+            "/v1/auth/register",
+            content=_chunked_body(),
+            headers={"content-type": "application/json"},
+        )
+        assert "content-length" not in resp.request.headers
+        assert resp.status_code == 413
+        assert resp.headers["content-type"].startswith("application/problem+json")
 
 
 def test_canonical_dataset_payload_and_policy_decimal_parser() -> None:

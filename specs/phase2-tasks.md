@@ -18,7 +18,7 @@
 - [x] Export & lock `contracts/openapi.json` (`git diff --exit-code` in CI) + add `tests/integration/api/test_evals_api.py`.
 
 ## PR 2.4 — Non-Root Docker, Fuzzing (`Hypothesis`/`Schemathesis`) & AppSec (`feat/docker-appsec-fuzz`)
-- [ ] Add multi-stage non-root `Dockerfile` (`UID 10001`, pinned base digest `@sha256:`, `HEALTHCHECK`, `--no-dev`) and `.dockerignore`.
-- [ ] Add `tests/integration/api/test_openapi_fuzz.py` (`Hypothesis` + authenticated `Schemathesis`, zero HTTP `500`).
-- [ ] Extend `ci.yml` with `bandit`, `pip-audit`, Docker build + `trivy` pinned by `@sha256:` digest (blocking on `CRITICAL` with fix).
-- [ ] Add `SECURITY.md`, `docs/test-plan.md`, update `README.md` + `AGENTS.md` (Tier `T2 -> T3`).
+- [x] Add multi-stage non-root `Dockerfile` (`UID 10001`, pinned base digest `@sha256:`, `HEALTHCHECK`, `--no-dev`) and `.dockerignore`.
+- [x] Add `tests/integration/api/test_openapi_fuzz.py` (`Hypothesis` + authenticated `Schemathesis`, zero HTTP `500`).
+- [x] Extend `ci.yml` with `bandit`, `pip-audit`, Docker build + `create_runtime_app()` smoke test + `trivy` pinned by `@sha256:` digest (blocking on `CRITICAL` with fix).
+- [x] Add `SECURITY.md`, `docs/test-plan.md`, update `README.md` + `AGENTS.md` (Tier `T2 -> T3`).
