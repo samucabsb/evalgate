@@ -47,7 +47,7 @@ export function RunHistoryTable({
           </p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Run history table">
           <table>
             <thead>
               <tr>

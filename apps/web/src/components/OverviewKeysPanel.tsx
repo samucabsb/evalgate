@@ -128,7 +128,7 @@ export function OverviewKeysPanel({
               </p>
             </div>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Projects table">
               <table>
                 <thead>
                   <tr>
@@ -212,7 +212,7 @@ export function OverviewKeysPanel({
               {apiKeys.length === 0 ? (
                 <p className="muted">No API keys created yet.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="API keys table">
                   <table>
                     <thead>
                       <tr>

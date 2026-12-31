@@ -51,7 +51,7 @@ export function ComparePanel({ runs }: ComparePanelProps) {
         {items.length === 0 ? (
           <p className="muted">No shared metrics in this section.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={`${title} table`}>
             <table>
               <thead>
                 <tr>
