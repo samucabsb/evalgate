@@ -3,6 +3,7 @@ import type { RunResponse } from "../api/client";
 interface RunHistoryTableProps {
   runs: RunResponse[];
   runsNextCursor: string | null;
+  runsBusy: boolean;
   pageSize: number;
   onChangePageSize: (size: number) => Promise<void>;
   onNextRunsPage: () => Promise<void>;
@@ -12,6 +13,7 @@ interface RunHistoryTableProps {
 export function RunHistoryTable({
   runs,
   runsNextCursor,
+  runsBusy,
   pageSize,
   onChangePageSize,
   onNextRunsPage,
@@ -31,6 +33,7 @@ export function RunHistoryTable({
             id="page-size"
             style={{ width: "auto" }}
             value={pageSize}
+            disabled={runsBusy}
             onChange={(e) => void onChangePageSize(Number(e.target.value))}
           >
             <option value={2}>2</option>
@@ -77,12 +80,17 @@ export function RunHistoryTable({
         <button
           type="button"
           className="btn"
-          disabled={!runsNextCursor}
+          disabled={!runsNextCursor || runsBusy}
           onClick={() => void onNextRunsPage()}
         >
           Next page
         </button>
-        <button type="button" className="btn" onClick={() => void onResetRunsPage()}>
+        <button
+          type="button"
+          className="btn"
+          disabled={runsBusy}
+          onClick={() => void onResetRunsPage()}
+        >
           First page
         </button>
       </div>

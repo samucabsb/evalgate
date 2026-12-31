@@ -37,8 +37,8 @@ export function OverviewKeysPanel({
       await api.createProject({ slug, name });
       setSlug("");
       setName("");
-      setNotice("Project created.");
       await onRefresh();
+      setNotice("Project created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not create project.");
     } finally {
@@ -54,8 +54,8 @@ export function OverviewKeysPanel({
     try {
       const created = await api.createApiKey({ role, live });
       setCreatedPlaintext(created.api_key);
-      setNotice("API key created. Copy it now — it will not be shown again.");
       await onRefresh();
+      setNotice("API key created. Copy it now — it will not be shown again.");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not create API key.");
     } finally {
@@ -69,8 +69,8 @@ export function OverviewKeysPanel({
     setNotice(null);
     try {
       await api.revokeApiKey(keyId);
-      setNotice("API key revoked.");
       await onRefresh();
+      setNotice("API key revoked.");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not revoke API key.");
     } finally {

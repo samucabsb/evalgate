@@ -387,7 +387,7 @@ jobs:
 
           cd apps/web
           mkdir -p test-results/screenshots
-          npm run test:e2e
+          npx playwright test --repeat-each=5
 
           npm run preview > /tmp/evalgate-preview.log 2>&1 &
           PREVIEW_PID=$!

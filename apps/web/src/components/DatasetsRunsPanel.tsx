@@ -13,6 +13,7 @@ interface DatasetsRunsPanelProps {
   datasets: DatasetResponse[];
   runs: RunResponse[];
   runsNextCursor: string | null;
+  runsBusy: boolean;
   pageSize: number;
   onChangePageSize: (size: number) => Promise<void>;
   onNextRunsPage: () => Promise<void>;
@@ -35,6 +36,7 @@ export function DatasetsRunsPanel({
   datasets,
   runs,
   runsNextCursor,
+  runsBusy,
   pageSize,
   onChangePageSize,
   onNextRunsPage,
@@ -81,8 +83,8 @@ export function DatasetsRunsPanel({
       });
       setDsName("");
       setDatasetId(created.id);
-      setNotice(`Dataset "${created.name}" created.`);
       await onRefresh();
+      setNotice(`Dataset "${created.name}" created.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Check your dataset cases JSON and try again.");
     } finally {
@@ -107,8 +109,8 @@ export function DatasetsRunsPanel({
         failure_rate: "0",
       });
       setRunId("");
-      setNotice(`Evaluation "${created.run_id}" completed.`);
       await onRefresh();
+      setNotice(`Evaluation "${created.run_id}" completed.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Could not run evaluation.");
     } finally {
@@ -200,6 +202,7 @@ export function DatasetsRunsPanel({
       <RunHistoryTable
         runs={runs}
         runsNextCursor={runsNextCursor}
+        runsBusy={runsBusy}
         pageSize={pageSize}
         onChangePageSize={onChangePageSize}
         onNextRunsPage={onNextRunsPage}

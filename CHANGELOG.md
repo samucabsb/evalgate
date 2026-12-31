@@ -2,7 +2,16 @@
 
 All notable changes to EvalGate are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] — Unreleased (`feat/phase6-release-v1`)
+## [1.0.1] — 2026-12-30
+
+### Fixed
+- Eliminated run-history pagination race condition in `apps/web` (`await onRefresh()` before `setNotice(...)` in `DatasetsRunsPanel`/`OverviewKeysPanel`, monotonic `runsReqSeqRef` + `runsBusy` guards in `App.tsx`/`RunHistoryTable.tsx`, and synchronized `waitForResponse` + `--repeat-each=5` in `evalgate.spec.ts`).
+
+### Added
+- `.github/dependabot.yml` with weekly grouped updates (`uv`, `npm`, `github-actions`, `docker`).
+- `if: vars.GCP_PROJECT_ID != ''`, `skip_build` rollback input, and tag-matched `/status` verification in `.github/workflows/deploy-cloud-run.yml`.
+
+## [1.0.0] — 2026-12-30
 
 ### Added
 - Resilient `/metrics` outbox gauge refresh (`OutboxRepository.count_pending_jobs()` with `<= 2s` timeout and safe fallback — never HTTP `500` if PostgreSQL slows down).

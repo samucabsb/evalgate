@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   type ApiKeyResponse,
@@ -29,6 +29,8 @@ export function App() {
   const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
   const [runs, setRuns] = useState<RunResponse[]>([]);
   const [runsNextCursor, setRunsNextCursor] = useState<string | null>(null);
+  const [runsBusy, setRunsBusy] = useState(false);
+  const runsReqSeqRef = useRef(0);
   const [pageSize, setPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,72 +39,102 @@ export function App() {
     window.localStorage.setItem("evalgate-theme", theme);
   }, [theme]);
 
-  const loadWorkspace = useCallback(
-    async (size: number) => {
-      setError(null);
-      try {
-        const profile = await api.getMe();
-        setMe(profile);
-        const [projList, dsList, runList, keyList] = await Promise.all([
-          api.listProjects(),
-          api.listDatasets(50),
-          api.listRuns(size),
-          profile.role === "owner" ? api.listApiKeys() : Promise.resolve([]),
-        ]);
-        setProjects(projList);
-        setDatasets(dsList.items);
+  const loadWorkspace = useCallback(async (size: number) => {
+    const reqId = ++runsReqSeqRef.current;
+    setError(null);
+    try {
+      const profile = await api.getMe();
+      setMe(profile);
+      const [projList, dsList, runList, keyList] = await Promise.all([
+        api.listProjects(),
+        api.listDatasets(50),
+        api.listRuns(size),
+        profile.role === "owner" ? api.listApiKeys() : Promise.resolve([]),
+      ]);
+      setProjects(projList);
+      setDatasets(dsList.items);
+      if (reqId === runsReqSeqRef.current) {
         setRuns(runList.items);
         setRunsNextCursor(runList.next_cursor);
-        setApiKeys(keyList);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          setMe(null);
-        } else {
-          setError(err instanceof ApiError ? err.detail : "Failed to load workspace data.");
-        }
-      } finally {
-        setLoading(false);
       }
-    },
-    [],
-  );
+      setApiKeys(keyList);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setMe(null);
+      } else {
+        setError(err instanceof ApiError ? err.detail : "Failed to load workspace data.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadWorkspace(10);
   }, [loadWorkspace]);
 
   async function handleChangePageSize(size: number) {
+    const reqId = ++runsReqSeqRef.current;
     setPageSize(size);
+    setRunsBusy(true);
     setError(null);
     try {
       const first = await api.listRuns(size);
-      setRuns(first.items);
-      setRunsNextCursor(first.next_cursor);
+      if (reqId === runsReqSeqRef.current) {
+        setRuns(first.items);
+        setRunsNextCursor(first.next_cursor);
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Failed to update page size.");
+      if (reqId === runsReqSeqRef.current) {
+        setError(err instanceof ApiError ? err.detail : "Failed to update page size.");
+      }
+    } finally {
+      if (reqId === runsReqSeqRef.current) {
+        setRunsBusy(false);
+      }
     }
   }
 
   async function handleNextRunsPage() {
     if (!runsNextCursor) return;
+    const reqId = ++runsReqSeqRef.current;
+    setRunsBusy(true);
     setError(null);
     try {
       const next = await api.listRuns(pageSize, runsNextCursor);
-      setRuns(next.items);
-      setRunsNextCursor(next.next_cursor);
+      if (reqId === runsReqSeqRef.current) {
+        setRuns(next.items);
+        setRunsNextCursor(next.next_cursor);
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Failed to load next page.");
+      if (reqId === runsReqSeqRef.current) {
+        setError(err instanceof ApiError ? err.detail : "Failed to load next page.");
+      }
+    } finally {
+      if (reqId === runsReqSeqRef.current) {
+        setRunsBusy(false);
+      }
     }
   }
 
   async function handleResetRunsPage() {
+    const reqId = ++runsReqSeqRef.current;
+    setRunsBusy(true);
     setError(null);
     try {
       const first = await api.listRuns(pageSize);
-      setRuns(first.items);
-      setRunsNextCursor(first.next_cursor);
+      if (reqId === runsReqSeqRef.current) {
+        setRuns(first.items);
+        setRunsNextCursor(first.next_cursor);
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Failed to reload runs.");
+      if (reqId === runsReqSeqRef.current) {
+        setError(err instanceof ApiError ? err.detail : "Failed to reload runs.");
+      }
+    } finally {
+      if (reqId === runsReqSeqRef.current) {
+        setRunsBusy(false);
+      }
     }
   }
 
@@ -194,6 +226,7 @@ export function App() {
                 datasets={datasets}
                 runs={runs}
                 runsNextCursor={runsNextCursor}
+                runsBusy={runsBusy}
                 pageSize={pageSize}
                 onChangePageSize={handleChangePageSize}
                 onNextRunsPage={handleNextRunsPage}

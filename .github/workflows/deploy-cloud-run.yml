@@ -16,6 +16,11 @@ on:
         required: false
         type: string
         default: ""
+      skip_build:
+        description: Skip image build (rollback to existing image_tag)
+        required: false
+        type: boolean
+        default: false
   release:
     types: [published]
 
@@ -29,6 +34,7 @@ concurrency:
 jobs:
   deploy:
     name: Build, Migrate & Deploy (${{ inputs.environment || 'production' }})
+    if: vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     environment: ${{ inputs.environment || 'production' }}
     permissions:
@@ -64,10 +70,20 @@ jobs:
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
 
-      - name: Build and push immutable runtime image
+      - name: Build and push immutable runtime image (or resolve existing digest for rollback)
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${{ inputs.skip_build }}" = "true" ]; then
+            if [ -z "${{ inputs.image_tag }}" ]; then
+              echo "::error::image_tag is required when skip_build=true"
+              exit 1
+            fi
+            DIGEST="$(gcloud artifacts docker images describe "${{ steps.meta.outputs.image }}" --format='value(image_summary.fully_qualified_digest)')"
+            test -n "${DIGEST}"
+            echo "IMAGE_DIGEST=${DIGEST}" >> "${GITHUB_ENV}"
+            exit 0
+          fi
           docker build -t "${{ steps.meta.outputs.image }}" .
           docker push "${{ steps.meta.outputs.image }}"
           DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.meta.outputs.image }}")"
@@ -97,7 +113,7 @@ jobs:
           image: ${{ env.IMAGE_DIGEST }}
           env_vars: |
             APP_ENV=${{ inputs.environment || 'production' }}
-            COMMIT_SHA=${{ github.sha }}
+            COMMIT_SHA=${{ steps.meta.outputs.tag }}
           secrets: |
             EVALGATE_DATABASE_URL=evalgate-database-url:latest
             EVALGATE_REDIS_URL=evalgate-redis-url:latest
@@ -120,7 +136,7 @@ jobs:
           SERVICE_URL="${{ steps.deploy_api.outputs.url }}"
           curl --fail --show-error --max-time 15 "${SERVICE_URL}/health/ready" | grep -q '"ready"'
           STATUS_JSON="$(curl --fail --show-error --max-time 15 "${SERVICE_URL}/status")"
-          echo "${STATUS_JSON}" | grep -q "\"commit_sha\":\"${GITHUB_SHA}\""
+          echo "${STATUS_JSON}" | grep -q "\"commit_sha\":\"${{ steps.meta.outputs.tag }}\""
 
           DOCS_HEADERS="$(mktemp)"
           DOCS_CODE="$(curl --max-time 15 -sS -D "${DOCS_HEADERS}" -o /dev/null -w '%{http_code}' "${SERVICE_URL}/docs")"
