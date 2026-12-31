@@ -147,4 +147,4 @@ def test_alembic_single_head_revision() -> None:
     cfg = Config(str(repo_root / "alembic.ini"))
     cfg.set_main_option("script_location", str(repo_root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0002_phase3_outbox_traces"]
+    assert script.get_heads() == ["0003_webhook_secret_env_key"]

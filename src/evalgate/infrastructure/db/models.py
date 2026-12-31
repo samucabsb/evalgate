@@ -297,12 +297,17 @@ class WebhookEndpointRow(Base):
             ondelete="CASCADE",
             name="fk_webhook_endpoints_project_org",
         ),
+        CheckConstraint(
+            "secret_env_key IS NULL OR secret_env_key ~ '^EVALGATE_WH_SECRET_[A-Z0-9_]{1,40}$'",
+            name="ck_webhook_endpoints_secret_env_key",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     org_id: Mapped[UUID] = mapped_column(nullable=False)
     project_id: Mapped[UUID] = mapped_column(nullable=False)
     repo_full_name: Mapped[str] = mapped_column(Text, nullable=False)
+    secret_env_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

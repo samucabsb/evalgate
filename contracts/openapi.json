@@ -450,6 +450,19 @@
             "minLength": 3,
             "title": "Repo Full Name",
             "type": "string"
+          },
+          "secret_env_key": {
+            "anyOf": [
+              {
+                "maxLength": 59,
+                "minLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Env Key"
           }
         },
         "required": [

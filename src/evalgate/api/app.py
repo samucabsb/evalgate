@@ -346,6 +346,7 @@ def create_runtime_app() -> FastAPI:
         allow_external_provider=os.getenv("EVALGATE_ALLOW_EXTERNAL_PROVIDER") == "1",
         metrics_token=os.getenv("EVALGATE_METRICS_TOKEN", ""),
         otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
+        trusted_proxy_hops=int(os.getenv("EVALGATE_TRUSTED_PROXY_HOPS", "0")),
     )
     engine = create_async_db_engine(database_url)
     redis_client = (
