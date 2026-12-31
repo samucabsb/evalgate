@@ -13,6 +13,7 @@ This document describes the test suites that actually exist and run in CI today,
 | Real PostgreSQL 17 + Redis 7 integration | `tests/integration/api/test_{migrations,auth_idor,evals_api,redis_outbox_race,webhooks_integration}.py` | CI `postgres-integration` | Alembic `0001`/`0002` `upgrade/downgrade/upgrade`, composite FKs, IDOR/RBAC/LGPD, eval routes & cursor pagination, shared Redis 7 rate limit across 2 instances, concurrent `POST /v1/traces` `Idempotency-Key` race, 2-worker `FOR UPDATE SKIP LOCKED` claim race, `locked_until` lease reclaim, backoff -> `dead_letter`, webhook `UNIQUE(repo_full_name)`, HMAC `401`, fork guard, concurrent `X-GitHub-Delivery` idempotency. |
 | Authenticated OpenAPI fuzzing (Schemathesis) | `tests/integration/api/test_openapi_fuzz.py` (`@pytest.mark.postgres`) | CI `postgres-integration` | Fuzzes `/v1/projects`, `/v1/datasets`, `/v1/runs`, `/v1/compare`, `/v1/auth/login`, `/v1/auth/register`, and `GET /v1/runs` with a real org/project/`editor` API key; asserts zero HTTP `500` and RFC 9457 content type on `>= 400`. |
 | Prometheus alert rules (`promtool`) | `monitoring/prometheus/{alerts.yml,alerts_test.yml}` | CI `promtool-rules` | Runs pinned `prom/prometheus:v3.17.0@sha256:...` `promtool test rules` verifying firing and non-firing cases for `EvalGateHigh5xxRate`, `EvalGateGateBlockSpike`, `EvalGateCostSpike`, and `EvalGateOutboxBacklog`. |
+| Web Dashboard E2E & WCAG 2.2 AA | `apps/web/e2e/evalgate.spec.ts` | CI `web-e2e` | Runs Playwright Chromium + `@axe-core/playwright` (`wcag2a/aa`, `wcag21a/aa`, `wcag22aa`) against real FastAPI + PostgreSQL 17: onboarding, projects, API key create/revoke, dataset creation, 3 runs + cursor pagination, compare (retrieval vs. generation, neutral `SINGLE_RUN_NO_NOISE_ESTIMATE` badge), zero dev-jargon, Light/Dark themes, `390px` mobile overflow check, LGPD `409`, logout/login, synthetic screenshots (`retention-days: 7`). |
 | Container runtime smoke & CVE scan | `.github/workflows/ci.yml` (`docker-smoke-trivy`) | CI `docker-smoke-trivy` | Builds non-root `Dockerfile`, checks `UID == 10001`, runs `alembic upgrade head` inside container against Postgres 17, boots `create_runtime_app()`, verifies `/health/ready` (`200`), `/status` (`200`, `env=production`, `commit_sha`), `/docs` (`404`, RFC 9457), and scans image with pinned `trivy` (`CRITICAL`, `--ignore-unfixed`, exit `1`). |
 
 ## Coverage & Static Gates
@@ -20,12 +21,11 @@ This document describes the test suites that actually exist and run in CI today,
 - `pytest` enforces `--cov=evalgate --cov-fail-under=85` (offline and with Postgres/Redis).
 - `ruff check .`, `ruff format --check .`, `mypy src tests` (`strict = true`, `pydantic.mypy`).
 - `lint-imports` (4 contracts: CLI, API, Worker layers, and pure-stdlib `domain`/`application` forbidding `sqlalchemy`, `psycopg`, `alembic`, `fastapi`, `pydantic`, `argon2`, `uvicorn`, `httpx`, `opentelemetry`, `prometheus_client`, `redis`, `arq`).
-- `bandit -r src -ll -q`, `pip-audit --strict`, `gitleaks git --redact --verbose`.
-- `uv run python scripts/export_openapi.py && git diff --exit-code contracts/openapi.json`.
+- `bandit -r src -ll -q`, `pip-audit --strict`, `npm audit --audit-level=high`, `gitleaks git --redact --verbose`.
+- `uv run python scripts/export_openapi.py && git diff --exit-code contracts/openapi.json` and `npm run generate:api && git diff --exit-code apps/web/src/api/schema.d.ts`.
 - Append-only Alembic migrations guard (`git diff --diff-filter=MDR`).
 - `--no-dev` smoke import including `evalgate.worker.WorkerSettings`, `evalgate.infrastructure.observability.EvalGateMetrics`, and `evalgate.infrastructure.mlflow_registry.MLflowRegistryClient`.
 
-## Deferred to Phases 5–6 (Not Yet Implemented)
+## Deferred to Phase 6 (Not Yet Implemented)
 
-- **Phase 5 (`T3/T4`):** Web dashboard E2E (`Playwright`), accessibility (`axe-core`), and Lighthouse checks.
-- **Phase 6 (`T4`):** `k6` load/spike/soak tests against the stub provider and live Cloud Run (`southamerica-east1`) backup/restore + rollback drills.
+- **Phase 6 (`T4`):** `k6` load/spike/soak tests against the stub provider, optional Lighthouse CI, and live Cloud Run (`southamerica-east1`) backup/restore + rollback drills.

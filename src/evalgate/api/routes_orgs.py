@@ -34,7 +34,38 @@ class CreateApiKeyRequest(BaseModel):
     live: bool = False
 
 
-@router.post("/projects", status_code=201)
+class ProjectCreatedResponse(BaseModel):
+    id: str
+    org_id: str
+    slug: str
+    name: str
+    created_at: str
+
+
+class ProjectResponse(BaseModel):
+    id: str
+    slug: str
+    name: str
+    created_at: str
+
+
+class ApiKeyCreatedResponse(BaseModel):
+    id: str
+    prefix: str
+    role: str
+    api_key: str
+    created_at: str
+
+
+class ApiKeyResponse(BaseModel):
+    id: str
+    prefix: str
+    role: str
+    revoked_at: str | None
+    created_at: str
+
+
+@router.post("/projects", status_code=201, response_model=ProjectCreatedResponse)
 async def create_project(
     payload: CreateProjectRequest,
     auth: AuthContext = Depends(require_roles("owner", "editor")),  # noqa: B008
@@ -58,7 +89,7 @@ async def create_project(
     }
 
 
-@router.get("/projects")
+@router.get("/projects", response_model=list[ProjectResponse])
 async def list_projects(
     auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
@@ -78,7 +109,7 @@ async def list_projects(
     ]
 
 
-@router.get("/projects/{project_id}")
+@router.get("/projects/{project_id}", response_model=ProjectResponse)
 async def get_project(
     project_id: UUID,
     auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008
@@ -99,7 +130,7 @@ async def get_project(
     }
 
 
-@router.post("/api-keys", status_code=201)
+@router.post("/api-keys", status_code=201, response_model=ApiKeyCreatedResponse)
 async def create_api_key(
     payload: CreateApiKeyRequest,
     response: Response,
@@ -127,7 +158,7 @@ async def create_api_key(
     }
 
 
-@router.get("/api-keys")
+@router.get("/api-keys", response_model=list[ApiKeyResponse])
 async def list_api_keys(
     response: Response,
     auth: AuthContext = Depends(require_roles("owner", session_only=True)),  # noqa: B008

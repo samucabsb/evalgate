@@ -125,6 +125,101 @@ class DriftRequest(BaseModel):
     min_sample_size: int = Field(default=DEFAULT_MIN_SAMPLE_SIZE, ge=1)
 
 
+class DatasetResponse(BaseModel):
+    id: str
+    project_id: str
+    name: str
+    content_sha256: str
+    case_count: int
+    created_at: str
+
+
+class DatasetListResponse(BaseModel):
+    items: list[DatasetResponse]
+    next_cursor: str | None
+
+
+class RunMetricResponse(BaseModel):
+    name: str
+    samples: list[str]
+    mean: str
+    noise_floor: str | None
+
+
+class RunResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    run_id: str
+    provider: str
+    manifest_sha256: str
+    repeats: int
+    seed: int
+    case_count: int
+    tokens_in: int
+    tokens_out: int
+    cached_tokens: int
+    cache_hit_ratio: str
+    latency_p50_ms: str
+    latency_p95_ms: str
+    total_usd: str
+    usd_per_task: str
+    cost_per_success_usd: str | None
+    metrics: list[RunMetricResponse]
+    created_at: str
+
+
+class RunListResponse(BaseModel):
+    items: list[RunResponse]
+    next_cursor: str | None
+
+
+class AsyncRunResponse(BaseModel):
+    job_id: str
+    status: str
+    run_id: str
+
+
+class ComparisonMetricResponse(BaseModel):
+    name: str
+    baseline_mean: str
+    candidate_mean: str
+    delta: str
+    effective_noise_floor: str | None
+    verdict: str
+
+
+class GateFindingResponse(BaseModel):
+    name: str
+    status: str
+    verdict: str
+    detail: str
+
+
+class CompareResponse(BaseModel):
+    baseline_run_id: str
+    candidate_run_id: str
+    baseline_dataset_sha256: str
+    candidate_dataset_sha256: str
+    dataset_mismatch: bool
+    status: str
+    exit_code: int
+    cost_delta_usd_per_task: str
+    latency_p95_delta_ms: str
+    comparisons: list[ComparisonMetricResponse]
+    findings: list[GateFindingResponse]
+    resolved_known_failures: list[str]
+
+
+class DriftResponse(BaseModel):
+    psi: str | None
+    status: str
+    expected_total: int
+    actual_total: int
+    min_sample_size: int
+    bin_count: int
+
+
 def canonical_dataset_payload(cases: Sequence[EvalCasePayload]) -> tuple[list[dict[str, Any]], str]:
     """Serialize cases into canonical LF JSONL and compute its SHA-256 digest."""
     seen: set[str] = set()
@@ -302,7 +397,7 @@ def _serialize_comparison(report: ComparisonReport) -> dict[str, Any]:
     }
 
 
-@router.post("/datasets", status_code=201)
+@router.post("/datasets", status_code=201, response_model=DatasetResponse)
 async def create_dataset(
     payload: CreateDatasetRequest,
     auth: AuthContext = Depends(require_roles("owner", "editor")),  # noqa: B008
@@ -339,7 +434,38 @@ async def create_dataset(
     }
 
 
-@router.post("/runs", status_code=201)
+@router.get("/datasets", response_model=DatasetListResponse)
+async def list_datasets(
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None),
+    auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008
+    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+) -> dict[str, Any]:
+    try:
+        rows, next_cursor = await TenantRepository(session).list_datasets(
+            auth.org_id, limit=limit, cursor=cursor
+        )
+    except CursorError as exc:
+        raise ApiProblem(
+            status=400, title="Bad Request", detail="Invalid pagination cursor."
+        ) from exc
+    return {
+        "items": [
+            {
+                "id": str(r.id),
+                "project_id": str(r.project_id),
+                "name": r.name,
+                "content_sha256": r.content_sha256,
+                "case_count": len(r.cases_payload),
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
+        "next_cursor": next_cursor,
+    }
+
+
+@router.post("/runs", status_code=201, response_model=RunResponse)
 async def create_run(
     payload: CreateRunRequest,
     request: Request,
@@ -421,7 +547,7 @@ async def create_run(
     return _serialize_run(row, snaps)
 
 
-@router.post("/runs/async", status_code=202)
+@router.post("/runs/async", status_code=202, response_model=AsyncRunResponse)
 async def enqueue_run(
     payload: CreateRunRequest,
     auth: AuthContext = Depends(require_roles("owner", "editor")),  # noqa: B008
@@ -454,7 +580,7 @@ async def enqueue_run(
     return {"job_id": job_id, "status": "pending", "run_id": payload.run_id}
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=RunListResponse)
 async def list_runs(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
@@ -490,7 +616,7 @@ async def list_runs(
     }
 
 
-@router.post("/compare")
+@router.post("/compare", response_model=CompareResponse)
 async def compare_runs(
     payload: CompareRequest,
     request: Request,
@@ -549,7 +675,7 @@ async def compare_runs(
     return _serialize_comparison(report)
 
 
-@router.post("/drift")
+@router.post("/drift", response_model=DriftResponse)
 async def evaluate_drift(
     payload: DriftRequest,
     _auth: AuthContext = Depends(require_roles("owner", "editor", "viewer")),  # noqa: B008

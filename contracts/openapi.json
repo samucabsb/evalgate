@@ -1,6 +1,102 @@
 {
   "components": {
     "schemas": {
+      "ApiKeyCreatedResponse": {
+        "properties": {
+          "api_key": {
+            "title": "Api Key",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "role",
+          "api_key",
+          "created_at"
+        ],
+        "title": "ApiKeyCreatedResponse",
+        "type": "object"
+      },
+      "ApiKeyResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "role",
+          "revoked_at",
+          "created_at"
+        ],
+        "title": "ApiKeyResponse",
+        "type": "object"
+      },
+      "AsyncRunResponse": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "run_id"
+        ],
+        "title": "AsyncRunResponse",
+        "type": "object"
+      },
       "CompareRequest": {
         "additionalProperties": false,
         "properties": {
@@ -74,6 +170,128 @@
           "candidate_run_id"
         ],
         "title": "CompareRequest",
+        "type": "object"
+      },
+      "CompareResponse": {
+        "properties": {
+          "baseline_dataset_sha256": {
+            "title": "Baseline Dataset Sha256",
+            "type": "string"
+          },
+          "baseline_run_id": {
+            "title": "Baseline Run Id",
+            "type": "string"
+          },
+          "candidate_dataset_sha256": {
+            "title": "Candidate Dataset Sha256",
+            "type": "string"
+          },
+          "candidate_run_id": {
+            "title": "Candidate Run Id",
+            "type": "string"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonMetricResponse"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "cost_delta_usd_per_task": {
+            "title": "Cost Delta Usd Per Task",
+            "type": "string"
+          },
+          "dataset_mismatch": {
+            "title": "Dataset Mismatch",
+            "type": "boolean"
+          },
+          "exit_code": {
+            "title": "Exit Code",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/GateFindingResponse"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "latency_p95_delta_ms": {
+            "title": "Latency P95 Delta Ms",
+            "type": "string"
+          },
+          "resolved_known_failures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resolved Known Failures",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseline_run_id",
+          "candidate_run_id",
+          "baseline_dataset_sha256",
+          "candidate_dataset_sha256",
+          "dataset_mismatch",
+          "status",
+          "exit_code",
+          "cost_delta_usd_per_task",
+          "latency_p95_delta_ms",
+          "comparisons",
+          "findings",
+          "resolved_known_failures"
+        ],
+        "title": "CompareResponse",
+        "type": "object"
+      },
+      "ComparisonMetricResponse": {
+        "properties": {
+          "baseline_mean": {
+            "title": "Baseline Mean",
+            "type": "string"
+          },
+          "candidate_mean": {
+            "title": "Candidate Mean",
+            "type": "string"
+          },
+          "delta": {
+            "title": "Delta",
+            "type": "string"
+          },
+          "effective_noise_floor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Noise Floor"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "baseline_mean",
+          "candidate_mean",
+          "delta",
+          "effective_noise_floor",
+          "verdict"
+        ],
+        "title": "ComparisonMetricResponse",
         "type": "object"
       },
       "CreateApiKeyRequest": {
@@ -241,6 +459,72 @@
         "title": "CreateWebhookEndpointRequest",
         "type": "object"
       },
+      "DatasetListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "DatasetListResponse",
+        "type": "object"
+      },
+      "DatasetResponse": {
+        "properties": {
+          "case_count": {
+            "title": "Case Count",
+            "type": "integer"
+          },
+          "content_sha256": {
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "content_sha256",
+          "case_count",
+          "created_at"
+        ],
+        "title": "DatasetResponse",
+        "type": "object"
+      },
       "DriftRequest": {
         "additionalProperties": false,
         "properties": {
@@ -274,6 +558,51 @@
           "actual_counts"
         ],
         "title": "DriftRequest",
+        "type": "object"
+      },
+      "DriftResponse": {
+        "properties": {
+          "actual_total": {
+            "title": "Actual Total",
+            "type": "integer"
+          },
+          "bin_count": {
+            "title": "Bin Count",
+            "type": "integer"
+          },
+          "expected_total": {
+            "title": "Expected Total",
+            "type": "integer"
+          },
+          "min_sample_size": {
+            "title": "Min Sample Size",
+            "type": "integer"
+          },
+          "psi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psi"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "psi",
+          "status",
+          "expected_total",
+          "actual_total",
+          "min_sample_size",
+          "bin_count"
+        ],
+        "title": "DriftResponse",
         "type": "object"
       },
       "EvalCasePayload": {
@@ -332,6 +661,34 @@
           "query"
         ],
         "title": "EvalCasePayload",
+        "type": "object"
+      },
+      "GateFindingResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "verdict",
+          "detail"
+        ],
+        "title": "GateFindingResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -396,6 +753,118 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LoginResponse": {
+        "properties": {
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "org_id",
+          "role"
+        ],
+        "title": "LoginResponse",
+        "type": "object"
+      },
+      "MeResponse": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "org_id",
+          "email",
+          "role"
+        ],
+        "title": "MeResponse",
+        "type": "object"
+      },
+      "ProjectCreatedResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "slug",
+          "name",
+          "created_at"
+        ],
+        "title": "ProjectCreatedResponse",
+        "type": "object"
+      },
+      "ProjectResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "created_at"
+        ],
+        "title": "ProjectResponse",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -432,6 +901,223 @@
           "org_name"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RegisterResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "org_id",
+          "email",
+          "role",
+          "created_at"
+        ],
+        "title": "RegisterResponse",
+        "type": "object"
+      },
+      "RunListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "RunListResponse",
+        "type": "object"
+      },
+      "RunMetricResponse": {
+        "properties": {
+          "mean": {
+            "title": "Mean",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "noise_floor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Floor"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "samples",
+          "mean",
+          "noise_floor"
+        ],
+        "title": "RunMetricResponse",
+        "type": "object"
+      },
+      "RunResponse": {
+        "properties": {
+          "cache_hit_ratio": {
+            "title": "Cache Hit Ratio",
+            "type": "string"
+          },
+          "cached_tokens": {
+            "title": "Cached Tokens",
+            "type": "integer"
+          },
+          "case_count": {
+            "title": "Case Count",
+            "type": "integer"
+          },
+          "cost_per_success_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Success Usd"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latency_p50_ms": {
+            "title": "Latency P50 Ms",
+            "type": "string"
+          },
+          "latency_p95_ms": {
+            "title": "Latency P95 Ms",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/RunMetricResponse"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "repeats": {
+            "title": "Repeats",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          },
+          "total_usd": {
+            "title": "Total Usd",
+            "type": "string"
+          },
+          "usd_per_task": {
+            "title": "Usd Per Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "dataset_id",
+          "run_id",
+          "provider",
+          "manifest_sha256",
+          "repeats",
+          "seed",
+          "case_count",
+          "tokens_in",
+          "tokens_out",
+          "cached_tokens",
+          "cache_hit_ratio",
+          "latency_p50_ms",
+          "latency_p95_ms",
+          "total_usd",
+          "usd_per_task",
+          "cost_per_success_usd",
+          "metrics",
+          "created_at"
+        ],
+        "title": "RunResponse",
         "type": "object"
       },
       "ValidationError": {
@@ -579,17 +1265,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/ApiKeyResponse"
                   },
                   "title": "Response List Api Keys V1 Api Keys Get",
                   "type": "array"
@@ -621,11 +1297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Create Api Key V1 Api Keys Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ApiKeyCreatedResponse"
                 }
               }
             },
@@ -702,11 +1374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Login V1 Auth Login Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -761,11 +1429,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Register V1 Auth Register Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RegisterResponse"
                 }
               }
             },
@@ -806,9 +1470,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Compare Runs V1 Compare Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CompareResponse"
                 }
               }
             },
@@ -832,6 +1494,65 @@
       }
     },
     "/v1/datasets": {
+      "get": {
+        "operationId": "list_datasets_v1_datasets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Datasets",
+        "tags": [
+          "evals"
+        ]
+      },
       "post": {
         "operationId": "create_dataset_v1_datasets_post",
         "requestBody": {
@@ -849,9 +1570,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Dataset V1 Datasets Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DatasetResponse"
                 }
               }
             },
@@ -892,9 +1611,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Evaluate Drift V1 Drift Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DriftResponse"
                 }
               }
             },
@@ -938,11 +1655,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Get Me V1 Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MeResponse"
                 }
               }
             },
@@ -964,10 +1677,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                    "$ref": "#/components/schemas/ProjectResponse"
                   },
                   "title": "Response List Projects V1 Projects Get",
                   "type": "array"
@@ -999,11 +1709,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Create Project V1 Projects Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProjectCreatedResponse"
                 }
               }
             },
@@ -1046,11 +1752,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Get Project V1 Projects  Project Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProjectResponse"
                 }
               }
             },
@@ -1111,9 +1813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response List Runs V1 Runs Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RunListResponse"
                 }
               }
             },
@@ -1152,9 +1852,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Run V1 Runs Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RunResponse"
                 }
               }
             },
@@ -1195,11 +1893,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Enqueue Run V1 Runs Async Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AsyncRunResponse"
                 }
               }
             },

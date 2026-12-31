@@ -216,3 +216,32 @@ class TenantRepository:
             last = page[-1]
             return page, encode_cursor(last.created_at, last.id)
         return rows, None
+
+    async def list_datasets(
+        self,
+        org_id: UUID,
+        *,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> tuple[list[EvalDatasetRow], str | None]:
+        if limit < 1 or limit > 100:
+            raise ValueError("limit must be between 1 and 100")
+        stmt = select(EvalDatasetRow).where(EvalDatasetRow.org_id == org_id)
+        if cursor is not None:
+            cursor_ts, cursor_id = decode_cursor(cursor)
+            stmt = stmt.where(
+                or_(
+                    EvalDatasetRow.created_at < cursor_ts,
+                    and_(EvalDatasetRow.created_at == cursor_ts, EvalDatasetRow.id < cursor_id),
+                )
+            )
+        stmt = stmt.order_by(desc(EvalDatasetRow.created_at), desc(EvalDatasetRow.id)).limit(
+            limit + 1
+        )
+        result = await self._session.execute(stmt)
+        rows = list(result.scalars().all())
+        if len(rows) > limit:
+            page = rows[:limit]
+            last = page[-1]
+            return page, encode_cursor(last.created_at, last.id)
+        return rows, None
