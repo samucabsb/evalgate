@@ -73,7 +73,7 @@ async def register(
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
     settings: ApiSettings = Depends(get_settings),  # noqa: B008
 ) -> dict[str, str]:
-    enforce_rate_limit(request, "register")
+    await enforce_rate_limit(request, "register")
     email = payload.email.strip().lower()
     now = datetime.now(UTC)
     pw_hash = await hash_password(payload.password)
@@ -121,7 +121,7 @@ async def login(
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
     settings: ApiSettings = Depends(get_settings),  # noqa: B008
 ) -> dict[str, str]:
-    enforce_rate_limit(request, "login")
+    await enforce_rate_limit(request, "login")
     email = payload.email.strip().lower()
     user = (
         await session.execute(select(UserRow).where(UserRow.email == email))

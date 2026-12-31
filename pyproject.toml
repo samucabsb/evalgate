@@ -12,9 +12,12 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.14",
   "argon2-cffi>=23.1",
+  "arq>=0.28,<0.29",
   "fastapi>=0.115",
+  "httpx>=0.28",
   "psycopg[binary]>=3.2",
   "pydantic>=2.10",
+  "redis>=5.2,<6",
   "sqlalchemy[asyncio]>=2.0",
   "uvicorn>=0.32",
 ]
@@ -28,7 +31,6 @@ packages = ["src/evalgate"]
 [dependency-groups]
 dev = [
   "bandit>=1.8",
-  "httpx>=0.28",
   "hypothesis>=6.120",
   "import-linter>=2.1",
   "mypy>=1.15",
@@ -78,6 +80,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
   "postgres: tests requiring a real PostgreSQL instance (EVALGATE_TEST_DATABASE_URL)",
+  "redis: tests requiring a real Redis instance (EVALGATE_TEST_REDIS_URL)",
 ]
 addopts = "-q --strict-markers --cov=evalgate --cov-report=term-missing --cov-fail-under=85"
 
@@ -106,6 +109,16 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Clean Architecture Worker layers"
+type = "layers"
+layers = [
+  "evalgate.worker",
+  "evalgate.infrastructure",
+  "evalgate.application",
+  "evalgate.domain",
+]
+
+[[tool.importlinter.contracts]]
 name = "Pure stdlib domain and application"
 type = "forbidden"
 source_modules = [
@@ -121,4 +134,6 @@ forbidden_modules = [
   "argon2",
   "uvicorn",
   "httpx",
+  "redis",
+  "arq",
 ]

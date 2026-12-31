@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from evalgate.application.use_cases import (
+    DEFAULT_PRICING,
     compare_run_artifacts,
     execute_eval_run,
     verify_artifacts,
@@ -22,6 +23,7 @@ from evalgate.infrastructure.integrity import (
     resolve_safe_path,
 )
 from evalgate.infrastructure.reporting import (
+    load_pricing_table,
     load_ratchet_policy,
     load_run_artifact,
     render_comparison_json,
@@ -63,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument("--run-id", required=True)
     run_cmd.add_argument("--repeats", type=int, default=1)
     run_cmd.add_argument("--seed", type=int, default=42)
+    run_cmd.add_argument("--pricing", type=Path)
+    run_cmd.add_argument("--k", type=int, default=5)
 
     cmp_cmd = sub.add_parser(
         "compare",
@@ -97,6 +101,9 @@ def _handle_run(args: argparse.Namespace) -> int:
     if json_path.exists() or md_path.exists():
         raise FileExistsError(f"report already exists for run_id '{args.run_id}'")
 
+    if args.k < 1 or args.k > 100:
+        raise DomainValidationError("k must be an integer between 1 and 100")
+    pricing = DEFAULT_PRICING if args.pricing is None else load_pricing_table(args.pricing)
     reader = FileSystemArtifactReader(args.root)
     cases, dataset_sha = load_golden_dataset(reader, args.dataset)
     _manifest, manifest_sha = load_prompt_manifest(reader, args.manifest)
@@ -108,8 +115,10 @@ def _handle_run(args: argparse.Namespace) -> int:
         cases=cases,
         dataset_sha256=dataset_sha,
         manifest_sha256=manifest_sha,
+        pricing=pricing,
         repeats=args.repeats,
         seed=args.seed,
+        k=args.k,
     )
     write_immutable_text(json_path, run_artifact_to_json(artifact))
     write_immutable_text(md_path, render_run_markdown(artifact))

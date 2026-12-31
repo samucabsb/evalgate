@@ -45,6 +45,7 @@ from evalgate.infrastructure.db.repositories import (
     TenantRepository,
 )
 from evalgate.infrastructure.integrity import compute_canonical_sha256
+from evalgate.infrastructure.outbox import OutboxRepository
 from evalgate.infrastructure.stub_provider import StubProvider
 
 router = APIRouter(prefix="/v1", tags=["evals"])
@@ -407,6 +408,39 @@ async def create_run(
         .all()
     )
     return _serialize_run(row, snaps)
+
+
+@router.post("/runs/async", status_code=202)
+async def enqueue_run(
+    payload: CreateRunRequest,
+    auth: AuthContext = Depends(require_roles("owner", "editor")),  # noqa: B008
+    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+) -> dict[str, str]:
+    ds = (
+        await session.execute(
+            select(EvalDatasetRow.id).where(
+                EvalDatasetRow.id == payload.dataset_id, EvalDatasetRow.org_id == auth.org_id
+            )
+        )
+    ).scalar_one_or_none()
+    if ds is None:
+        raise ApiProblem(status=404, title="Not Found", detail="Dataset not found.")
+    job = await OutboxRepository(session).enqueue_job(
+        org_id=auth.org_id,
+        job_type="eval_run",
+        payload_json={
+            "dataset_id": str(payload.dataset_id),
+            "run_id": payload.run_id,
+            "manifest_sha256": payload.manifest_sha256,
+            "repeats": payload.repeats,
+            "seed": payload.seed,
+            "k": payload.k,
+            "failure_rate": str(payload.failure_rate),
+        },
+    )
+    job_id = str(job.id)
+    await session.commit()
+    return {"job_id": job_id, "status": "pending", "run_id": payload.run_id}
 
 
 @router.get("/runs")

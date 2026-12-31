@@ -13,6 +13,7 @@ from evalgate.domain.gate import CaseOutcome
 from evalgate.domain.models import (
     CostReport,
     DomainValidationError,
+    PricingTable,
     RatchetPolicy,
     format_decimal,
     quantize_decimal,
@@ -212,6 +213,34 @@ def load_run_artifact(
         )
     except DomainValidationError as exc:
         raise IntegrityError(f"invalid run artifact {ctx}: {exc}") from exc
+
+
+def load_pricing_table(
+    path: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_ARTIFACT_BYTES,
+) -> PricingTable:
+    """Load strict Decimal-string per-1M-token pricing JSON (forbids floats/extra keys)."""
+    raw = _load_json_object(path, max_bytes=max_bytes)
+    expected_keys = ("input_per_1m", "cached_input_per_1m", "output_per_1m")
+    extra = sorted(set(raw) - set(expected_keys))
+    if extra:
+        raise IntegrityError(f"unexpected pricing keys: {', '.join(extra)}")
+    parsed: dict[str, Decimal] = {}
+    for key in expected_keys:
+        val = _require_str(_require_key(raw, key, path.name), key)
+        try:
+            parsed[key] = Decimal(val)
+        except InvalidOperation as exc:
+            raise IntegrityError(f"invalid Decimal string for '{key}': {val}") from exc
+    try:
+        return PricingTable(
+            input_per_1m=parsed["input_per_1m"],
+            cached_input_per_1m=parsed["cached_input_per_1m"],
+            output_per_1m=parsed["output_per_1m"],
+        )
+    except DomainValidationError as exc:
+        raise IntegrityError(f"invalid pricing table in {path.name}: {exc}") from exc
 
 
 def load_ratchet_policy(
