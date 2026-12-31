@@ -12,8 +12,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from evalgate.api.auth import AuthContext, InMemoryRateLimiter, sha256_hex, verify_hash
+from evalgate.api.auth import AuthContext, sha256_hex, verify_hash
 from evalgate.infrastructure.db.models import ApiKeyRow, MembershipRow, SessionRow
+from evalgate.infrastructure.redis_limiter import (
+    DistributedRateLimiter,
+    RateLimiterUnavailableError,
+)
 
 SESSION_COOKIE_NAME = "eg_session"
 
@@ -28,6 +32,8 @@ class ApiSettings:
     cors_origins: tuple[str, ...] = ()
     max_concurrent_writes: int = 16
     max_body_bytes: int = 2 * 1024 * 1024
+    github_webhook_secret: str = ""
+    allow_external_provider: bool = False
 
     def __post_init__(self) -> None:
         for origin in self.cors_origins:
@@ -97,10 +103,18 @@ async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-def enforce_rate_limit(request: Request, scope: str) -> None:
-    limiter: InMemoryRateLimiter = request.app.state.rate_limiter
+async def enforce_rate_limit(request: Request, scope: str) -> None:
+    limiter: DistributedRateLimiter = request.app.state.rate_limiter
     client_host = request.client.host if request.client else "unknown"
-    retry_after = limiter.check(f"{scope}:{client_host}")
+    try:
+        retry_after = await limiter.check(scope, client_host)
+    except RateLimiterUnavailableError as exc:
+        raise ApiProblem(
+            status=503,
+            title="Service Unavailable",
+            detail="Rate limiter unavailable. Retry shortly.",
+            headers={"Retry-After": "5"},
+        ) from exc
     if retry_after is not None:
         raise ApiProblem(
             status=429,

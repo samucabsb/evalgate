@@ -13,20 +13,22 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from evalgate.api.auth import InMemoryRateLimiter
 from evalgate.api.deps import ApiProblem, ApiSettings, problem_response
 from evalgate.api.routes_auth import router as auth_router
 from evalgate.api.routes_evals import router as evals_router
 from evalgate.api.routes_orgs import router as orgs_router
+from evalgate.api.routes_traces import router as traces_router
 from evalgate.infrastructure.db.session import (
     check_database_ready,
     create_async_db_engine,
     create_session_factory,
 )
+from evalgate.infrastructure.redis_limiter import DistributedRateLimiter, RedisEvalClient
 
 logger = logging.getLogger("evalgate.api")
 _BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
@@ -146,6 +148,7 @@ def create_app(
     settings: ApiSettings | None = None,
     readiness_check: Callable[[], Awaitable[bool]] | None = None,
     lifespan: Callable[[FastAPI], Any] | None = None,
+    redis_client: RedisEvalClient | None = None,
 ) -> FastAPI:
     """Create a configured EvalGate FastAPI application instance."""
     cfg = settings or ApiSettings()
@@ -161,7 +164,7 @@ def create_app(
     write_sem = asyncio.BoundedSemaphore(cfg.max_concurrent_writes)
     app.state.settings = cfg
     app.state.session_factory = session_factory
-    app.state.rate_limiter = InMemoryRateLimiter()
+    app.state.rate_limiter = DistributedRateLimiter(redis_client=redis_client)
     app.state.write_semaphore = write_sem
     app.state.readiness_check = readiness_check
 
@@ -260,26 +263,35 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(orgs_router)
     app.include_router(evals_router)
+    app.include_router(traces_router)
     return app
 
 
 def create_runtime_app() -> FastAPI:
     """Build the production ASGI app reading settings and DB URL from env vars."""
     database_url = os.environ["EVALGATE_DATABASE_URL"]
+    redis_url = os.getenv("EVALGATE_REDIS_URL")
     raw_origins = os.getenv("CORS_ORIGINS", "")
     origins = tuple(o.strip() for o in raw_origins.split(",") if o.strip())
     settings = ApiSettings(
         app_env=os.getenv("APP_ENV", "production"),
         commit_sha=os.getenv("COMMIT_SHA", "dev"),
         cors_origins=origins,
+        github_webhook_secret=os.getenv("GITHUB_WEBHOOK_SECRET", ""),
+        allow_external_provider=os.getenv("EVALGATE_ALLOW_EXTERNAL_PROVIDER") == "1",
     )
     engine = create_async_db_engine(database_url)
+    redis_client = (
+        Redis.from_url(redis_url, decode_responses=True, socket_timeout=2.0) if redis_url else None
+    )
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            if redis_client is not None:
+                await redis_client.aclose()
             await engine.dispose()
 
     async def _ready() -> bool:
@@ -290,4 +302,5 @@ def create_runtime_app() -> FastAPI:
         settings=settings,
         readiness_check=_ready,
         lifespan=_lifespan,
+        redis_client=redis_client,
     )

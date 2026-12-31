@@ -51,7 +51,7 @@ jobs:
         run: uv run pytest -m "not postgres and not redis"
 
       - name: Smoke import without dev dependencies
-        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api; assert evalgate.__version__ and db.Base and api.create_app"
+        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api, evalgate.worker as worker; assert evalgate.__version__ and db.Base and api.create_app and worker.WorkerSettings"
 
       - name: Bandit static security scan
         if: matrix.python-version == '3.12'
