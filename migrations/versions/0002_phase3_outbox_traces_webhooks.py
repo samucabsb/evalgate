@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0002_phase3_outbox_traces_webhooks"
+revision = "0002_phase3_outbox_traces"
 down_revision = "0001_initial_schema"
 branch_labels = None
 depends_on = None
