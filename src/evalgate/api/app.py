@@ -23,6 +23,7 @@ from evalgate.api.routes_auth import router as auth_router
 from evalgate.api.routes_evals import router as evals_router
 from evalgate.api.routes_orgs import router as orgs_router
 from evalgate.api.routes_traces import router as traces_router
+from evalgate.api.routes_webhooks import router as webhooks_router
 from evalgate.infrastructure.db.session import (
     check_database_ready,
     create_async_db_engine,
@@ -264,6 +265,7 @@ def create_app(
     app.include_router(orgs_router)
     app.include_router(evals_router)
     app.include_router(traces_router)
+    app.include_router(webhooks_router)
     return app
 
 

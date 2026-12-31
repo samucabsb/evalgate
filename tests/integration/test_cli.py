@@ -392,3 +392,100 @@ def test_smoke_benchmark_100_cases_x_3_repeats_under_500ms() -> None:
     elapsed_ms = (time.perf_counter() - start) * 1000
     assert artifact.cost_report.task_count == 300
     assert elapsed_ms < 500, f"expected < 500 ms, took {elapsed_ms:.1f} ms"
+
+
+def test_cli_run_pricing_and_k_flags(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pricing_file = tmp_path / "pricing.json"
+    pricing_file.write_text(
+        json.dumps(
+            {
+                "input_per_1m": "2.00",
+                "cached_input_per_1m": "0.50",
+                "output_per_1m": "8.00",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    out_dir = tmp_path / "priced_out"
+    code = main(
+        [
+            "run",
+            "--provider",
+            "stub",
+            "--root",
+            str(FIXTURE_DIR),
+            "--dataset",
+            "golden.jsonl",
+            "--manifest",
+            "manifest.json",
+            "--out",
+            str(out_dir),
+            "--run-id",
+            "priced-k3",
+            "--pricing",
+            str(pricing_file),
+            "--k",
+            "3",
+        ]
+    )
+    assert code == 0, capsys.readouterr().err
+    artifact = json.loads((out_dir / "priced-k3.json").read_text(encoding="utf-8"))
+    assert Decimal(artifact["cost_report"]["total_usd"]) > Decimal("0")
+    assert "recall@3" in artifact["metric_samples"]
+
+    # Float pricing is forbidden (must be Decimal string)
+    bad_pricing = tmp_path / "bad_pricing.json"
+    bad_pricing.write_text(
+        '{"input_per_1m": 2.0, "cached_input_per_1m": "0.5", "output_per_1m": "8.0"}\n',
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "run",
+                "--provider",
+                "stub",
+                "--root",
+                str(FIXTURE_DIR),
+                "--dataset",
+                "golden.jsonl",
+                "--manifest",
+                "manifest.json",
+                "--out",
+                str(out_dir),
+                "--run-id",
+                "bad-price",
+                "--pricing",
+                str(bad_pricing),
+            ]
+        )
+        == 1
+    )
+    # Invalid --k exits 1
+    assert (
+        main(
+            [
+                "run",
+                "--provider",
+                "stub",
+                "--root",
+                str(FIXTURE_DIR),
+                "--dataset",
+                "golden.jsonl",
+                "--manifest",
+                "manifest.json",
+                "--out",
+                str(out_dir),
+                "--run-id",
+                "bad-k",
+                "--k",
+                "0",
+            ]
+        )
+        == 1
+    )
