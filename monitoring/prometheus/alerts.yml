@@ -1,0 +1,40 @@
+groups:
+  - name: evalgate.alerts
+    interval: 1m
+    rules:
+      - alert: EvalGateHigh5xxRate
+        expr: >-
+          (
+            sum(rate(evalgate_http_requests_total{status_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(evalgate_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "EvalGate HTTP 5xx error rate exceeded 5%"
+
+      - alert: EvalGateGateBlockSpike
+        expr: sum(increase(evalgate_gate_decisions_total{status="BLOCK"}[15m])) >= 3
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "EvalGate recorded 3 or more BLOCK gate decisions in 15m"
+
+      - alert: EvalGateCostSpike
+        expr: sum(increase(evalgate_eval_cost_usd_total[15m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "EvalGate evaluation spend exceeded $10 in 15m"
+
+      - alert: EvalGateOutboxBacklog
+        expr: evalgate_outbox_jobs_pending > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "EvalGate pending outbox queue exceeded 50 jobs for 5m"

@@ -25,5 +25,21 @@ services:
       timeout: 3s
       retries: 10
 
+  mlflow:
+    profiles: ["observability"]
+    image: ghcr.io/mlflow/mlflow:latest
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=postgresql://${POSTGRES_USER:-evalgate}:${POSTGRES_PASSWORD:-evalgate}@postgres:5432/${POSTGRES_DB:-evalgate}
+      - --default-artifact-root=/mlartifacts
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   evalgate_pgdata:

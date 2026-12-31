@@ -1,0 +1,73 @@
+rule_files:
+  - /rules/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'evalgate_http_requests_total{method="GET",route="/v1/runs",status_class="2xx"}'
+        values: '0+60x15'
+      - series: 'evalgate_http_requests_total{method="GET",route="/v1/runs",status_class="5xx"}'
+        values: '0+10x15'
+      - series: 'evalgate_gate_decisions_total{status="BLOCK"}'
+        values: '0+1x15'
+      - series: 'evalgate_eval_cost_usd_total{provider="stub"}'
+        values: '0+5x15'
+      - series: 'evalgate_outbox_jobs_pending'
+        values: '100x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: EvalGateHigh5xxRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "EvalGate HTTP 5xx error rate exceeded 5%"
+      - eval_time: 12m
+        alertname: EvalGateGateBlockSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "EvalGate recorded 3 or more BLOCK gate decisions in 15m"
+      - eval_time: 12m
+        alertname: EvalGateCostSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "EvalGate evaluation spend exceeded $10 in 15m"
+      - eval_time: 12m
+        alertname: EvalGateOutboxBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "EvalGate pending outbox queue exceeded 50 jobs for 5m"
+
+  - interval: 1m
+    input_series:
+      - series: 'evalgate_http_requests_total{method="GET",route="/v1/runs",status_class="2xx"}'
+        values: '0+60x15'
+      - series: 'evalgate_http_requests_total{method="GET",route="/v1/runs",status_class="5xx"}'
+        values: '0+0x15'
+      - series: 'evalgate_gate_decisions_total{status="BLOCK"}'
+        values: '0+0x15'
+      - series: 'evalgate_eval_cost_usd_total{provider="stub"}'
+        values: '0+0x15'
+      - series: 'evalgate_outbox_jobs_pending'
+        values: '5x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: EvalGateHigh5xxRate
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EvalGateGateBlockSpike
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EvalGateCostSpike
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EvalGateOutboxBacklog
+        exp_alerts: []
