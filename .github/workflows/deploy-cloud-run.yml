@@ -1,0 +1,130 @@
+name: Deploy Cloud Run (OIDC Keyless)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target GitHub Environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      image_tag:
+        description: Optional immutable image tag (defaults to commit SHA)
+        required: false
+        type: string
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloud-run-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, Migrate & Deploy (${{ inputs.environment || 'production' }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment || 'production' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_REGION: southamerica-east1
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      AR_REPOSITORY: evalgate
+      API_SERVICE: evalgate-api
+      WORKER_JOB: evalgate-worker
+      MIGRATE_JOB: evalgate-migrate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Compute image tag and configure Artifact Registry auth
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.image_tag }}"
+          if [ -z "${TAG}" ]; then
+            TAG="${GITHUB_SHA}"
+          fi
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPOSITORY}/evalgate:${TAG}"
+          echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable runtime image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t "${{ steps.meta.outputs.image }}" .
+          docker push "${{ steps.meta.outputs.image }}"
+          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.meta.outputs.image }}")"
+          echo "IMAGE_DIGEST=${DIGEST}" >> "${GITHUB_ENV}"
+
+      - name: Update and execute Alembic migration job
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run jobs update "${MIGRATE_JOB}" \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --image "${IMAGE_DIGEST}" \
+            --command alembic \
+            --args upgrade,head
+          gcloud run jobs execute "${MIGRATE_JOB}" \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --wait
+
+      - name: Deploy evalgate-api Cloud Run Service
+        id: deploy_api
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
+        with:
+          service: ${{ env.API_SERVICE }}
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.IMAGE_DIGEST }}
+          env_vars: |
+            APP_ENV=${{ inputs.environment || 'production' }}
+            COMMIT_SHA=${{ github.sha }}
+          secrets: |
+            EVALGATE_DATABASE_URL=evalgate-database-url:latest
+            EVALGATE_REDIS_URL=evalgate-redis-url:latest
+            EVALGATE_METRICS_TOKEN=evalgate-metrics-token:latest
+            GITHUB_WEBHOOK_SECRET=evalgate-github-webhook-secret:latest
+
+      - name: Update evalgate-worker Cloud Run Job with matching digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run jobs update "${WORKER_JOB}" \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --image "${IMAGE_DIGEST}"
+
+      - name: Post-deploy smoke verification (/health/ready, /status, /docs == 404 RFC 9457)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE_URL="${{ steps.deploy_api.outputs.url }}"
+          curl --fail --show-error --max-time 15 "${SERVICE_URL}/health/ready" | grep -q '"ready"'
+          STATUS_JSON="$(curl --fail --show-error --max-time 15 "${SERVICE_URL}/status")"
+          echo "${STATUS_JSON}" | grep -q "\"commit_sha\":\"${GITHUB_SHA}\""
+
+          DOCS_HEADERS="$(mktemp)"
+          DOCS_CODE="$(curl --max-time 15 -sS -D "${DOCS_HEADERS}" -o /dev/null -w '%{http_code}' "${SERVICE_URL}/docs")"
+          test "${DOCS_CODE}" = "404"
+          grep -iq 'content-type:.*application/problem+json' "${DOCS_HEADERS}"
+          rm -f "${DOCS_HEADERS}"
+          echo "OK: ${SERVICE_URL} passed /health/ready, /status, and /docs=404 checks."
