@@ -518,3 +518,65 @@ async def test_worker_process_outbox_job_branches_offline() -> None:
     )
     worker_tasks._BREAKERS.clear()
     assert len(worker_tasks._to_domain_cases([{"case_id": "c1", "query": "q"}])) == 1
+
+
+async def test_list_datasets_endpoint_cursor_pagination_and_bad_cursor_offline() -> None:
+    from evalgate.infrastructure.db.models import EvalDatasetRow
+
+    org_id = uuid4()
+    proj_id = uuid4()
+    auth = AuthContext(org_id=org_id, role="viewer", user_id=None, session_id=None, api_key_id=None)
+    now = datetime.now(UTC)
+    rows = [
+        EvalDatasetRow(
+            id=uuid4(),
+            org_id=org_id,
+            project_id=proj_id,
+            name="ds-2",
+            content_sha256="a" * 64,
+            cases_payload=[{"case_id": "c1", "query": "q"}],
+            created_at=now,
+        ),
+        EvalDatasetRow(
+            id=uuid4(),
+            org_id=org_id,
+            project_id=proj_id,
+            name="ds-1",
+            content_sha256="b" * 64,
+            cases_payload=[{"case_id": "c2", "query": "q2"}],
+            created_at=now,
+        ),
+    ]
+
+    def _make_app(session: _FakeAsyncSession) -> Any:
+        app = create_app(
+            session_factory=lambda: _FakeSessionCtx(session),  # type: ignore[arg-type]
+            settings=ApiSettings(app_env="production"),
+        )
+
+        async def _fake_sess() -> Any:
+            yield session
+
+        async def _fake_auth() -> AuthContext:
+            return auth
+
+        app.dependency_overrides[get_db_session] = _fake_sess
+        app.dependency_overrides[get_auth_context] = _fake_auth
+        return app
+
+    async with AsyncClient(
+        transport=ASGITransport(app=_make_app(_FakeAsyncSession([rows]))), base_url="https://test"
+    ) as cli:
+        ok = await cli.get("/v1/datasets?limit=1")
+        assert ok.status_code == 200
+        body = ok.json()
+        assert len(body["items"]) == 1
+        assert body["items"][0]["name"] == "ds-2"
+        assert body["next_cursor"] is not None
+
+    async with AsyncClient(
+        transport=ASGITransport(app=_make_app(_FakeAsyncSession([]))), base_url="https://test"
+    ) as cli:
+        bad = await cli.get("/v1/datasets?cursor=not-a-valid-cursor!!!")
+        assert bad.status_code == 400
+        assert bad.headers["content-type"].startswith("application/problem+json")

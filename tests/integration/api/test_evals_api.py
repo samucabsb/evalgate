@@ -164,6 +164,19 @@ async def test_datasets_runs_pagination_compare_and_cross_tenant_isolation(
         assert ds_a2.status_code == 201
         ds_a2_id = ds_a2.json()["id"]
 
+        # GET /v1/datasets cursor pagination and cross-tenant isolation
+        ds_page1 = await client_a.get("/v1/datasets?limit=1")
+        assert ds_page1.status_code == 200
+        assert len(ds_page1.json()["items"]) == 1
+        ds_cursor = ds_page1.json()["next_cursor"]
+        assert ds_cursor is not None
+        ds_page2 = await client_a.get(f"/v1/datasets?limit=1&cursor={ds_cursor}")
+        assert ds_page2.status_code == 200
+        assert len(ds_page2.json()["items"]) == 1
+        assert ds_page1.json()["items"][0]["id"] != ds_page2.json()["items"][0]["id"]
+        assert (await client_b.get("/v1/datasets")).json()["items"] == []
+        assert (await client_a.get("/v1/datasets?cursor=invalid!!!")).status_code == 400
+
         # Tenant B cannot run against Tenant A dataset
         assert (
             await client_b.post(

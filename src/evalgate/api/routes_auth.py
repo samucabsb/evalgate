@@ -53,6 +53,27 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class RegisterResponse(BaseModel):
+    user_id: str
+    org_id: str
+    email: str
+    role: str
+    created_at: str
+
+
+class LoginResponse(BaseModel):
+    user_id: str
+    org_id: str
+    role: str
+
+
+class MeResponse(BaseModel):
+    user_id: str
+    org_id: str
+    email: str
+    role: str
+
+
 def _set_session_cookie(response: Response, token: str, settings: ApiSettings) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
@@ -65,7 +86,7 @@ def _set_session_cookie(response: Response, token: str, settings: ApiSettings) -
     )
 
 
-@router.post("/auth/register", status_code=201)
+@router.post("/auth/register", status_code=201, response_model=RegisterResponse)
 async def register(
     payload: RegisterRequest,
     request: Request,
@@ -113,7 +134,7 @@ async def register(
     }
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", response_model=LoginResponse)
 async def login(
     payload: LoginRequest,
     request: Request,
@@ -187,7 +208,7 @@ async def logout(
     )
 
 
-@router.get("/me")
+@router.get("/me", response_model=MeResponse)
 async def get_me(
     response: Response,
     auth: AuthContext = Depends(require_roles(session_only=True)),  # noqa: B008
