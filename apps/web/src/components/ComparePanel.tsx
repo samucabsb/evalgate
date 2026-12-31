@@ -52,7 +52,7 @@ export function ComparePanel({ runs }: ComparePanelProps) {
           <p className="muted">No shared metrics in this section.</p>
         ) : (
           <div className="table-wrap" tabIndex={0} role="region" aria-label={`${title} table`}>
-            <table>
+            <table className="compare-table">
               <thead>
                 <tr>
                   <th>Metric</th>
@@ -66,12 +66,27 @@ export function ComparePanel({ runs }: ComparePanelProps) {
               <tbody>
                 {items.map((m) => (
                   <tr key={m.name}>
-                    <td className="mono">{m.name}</td>
-                    <td className="mono">{m.baseline_mean}</td>
-                    <td className="mono">{m.candidate_mean}</td>
-                    <td className="mono">{m.delta}</td>
-                    <td className="mono">{m.effective_noise_floor ?? "N/A"}</td>
-                    <td>
+                    <td data-label="Metric">
+                      <span className="metric-name">
+                        <span className="mono">{m.name}</span>
+                        {m.name === "latency_p95_ms" && (
+                          <span className="muted">(mean per-repeat P95)</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="mono" data-label="Baseline">
+                      {m.baseline_mean}
+                    </td>
+                    <td className="mono" data-label="Candidate">
+                      {m.candidate_mean}
+                    </td>
+                    <td className="mono" data-label="Delta">
+                      {m.delta}
+                    </td>
+                    <td className="mono" data-label="Noise floor">
+                      {m.effective_noise_floor ?? "N/A"}
+                    </td>
+                    <td data-label="Assessment">
                       <StatusBadge value={m.verdict} />
                     </td>
                   </tr>
@@ -157,7 +172,7 @@ export function ComparePanel({ runs }: ComparePanelProps) {
                 <div className="kpi-value mono">{result.cost_delta_usd_per_task}</div>
               </div>
               <div className="kpi-card">
-                <div className="kpi-label">Latency P95 delta (ms)</div>
+                <div className="kpi-label">Global P95 delta (ms)</div>
                 <div className="kpi-value mono">{result.latency_p95_delta_ms}</div>
               </div>
               <div className="kpi-card">

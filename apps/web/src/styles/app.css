@@ -69,7 +69,9 @@ body {
   border-bottom: 1px solid var(--border);
   padding: 0 1rem;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   gap: 0.25rem;
 }
 
@@ -83,6 +85,8 @@ body {
   font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex: 0 0 auto;
   cursor: pointer;
 }
 
@@ -301,6 +305,26 @@ td {
 th {
   color: var(--text-muted);
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.table-wrap td.mono {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+
+.metric-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.metric-name .mono {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
 }
 
 .auth-wrap {
@@ -335,7 +359,67 @@ th {
   margin-top: 0.15rem;
 }
 
+@media (max-width: 640px) {
+  .compare-table,
+  .compare-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .compare-table thead {
+    display: none;
+  }
+
+  .compare-table tr {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.7rem 0.75rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+
+  .compare-table tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .compare-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+  }
+
+  .compare-table td:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .compare-table td::before {
+    content: attr(data-label);
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-align: left;
+  }
+}
+
 @media (max-width: 480px) {
+  .nav-bar {
+    padding: 0 0.5rem;
+  }
+
+  .nav-tab {
+    padding: 0.65rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
   .main-content {
     padding: 0.9rem 0.75rem 2rem;
   }

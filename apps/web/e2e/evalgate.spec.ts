@@ -76,6 +76,8 @@ test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", as
   const singleBadge = page.locator('[data-status="SINGLE_RUN_NO_NOISE_ESTIMATE"]').first();
   await expect(singleBadge).toBeVisible();
   await expect(singleBadge).toHaveAttribute("data-tone", "neutral");
+  await expect(page.getByText("Global P95 delta (ms)")).toBeVisible();
+  await expect(page.getByText("(mean per-repeat P95)")).toBeVisible();
 
   // Ensure zero dev jargon leaks into visible text
   const bodyText = await page.locator("body").innerText();
@@ -101,6 +103,23 @@ test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", as
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflow).toBe(false);
+
+  const navBoxes = await page.locator(".nav-tab").evaluateAll((els) =>
+    els.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { y: rect.y };
+    }),
+  );
+  expect(navBoxes.length).toBe(4);
+  for (const box of navBoxes) {
+    expect(Math.abs(box.y - navBoxes[0].y)).toBeLessThanOrEqual(2);
+  }
+
+  const badgeBox = await singleBadge.boundingBox();
+  expect(badgeBox).not.toBeNull();
+  expect(badgeBox!.x).toBeGreaterThanOrEqual(0);
+  expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(390);
+
   const mobileAxe = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(mobileAxe.violations).toEqual([]);
   await page.screenshot({ path: "test-results/screenshots/compare-mobile-dark.png", fullPage: true });

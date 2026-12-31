@@ -68,8 +68,20 @@ export function App() {
   );
 
   useEffect(() => {
-    void loadWorkspace(pageSize);
-  }, [loadWorkspace, pageSize]);
+    void loadWorkspace(10);
+  }, [loadWorkspace]);
+
+  async function handleChangePageSize(size: number) {
+    setPageSize(size);
+    setError(null);
+    try {
+      const first = await api.listRuns(size);
+      setRuns(first.items);
+      setRunsNextCursor(first.next_cursor);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to update page size.");
+    }
+  }
 
   async function handleNextRunsPage() {
     if (!runsNextCursor) return;
@@ -183,12 +195,7 @@ export function App() {
                 runs={runs}
                 runsNextCursor={runsNextCursor}
                 pageSize={pageSize}
-                onChangePageSize={async (size) => {
-                  setPageSize(size);
-                  const first = await api.listRuns(size);
-                  setRuns(first.items);
-                  setRunsNextCursor(first.next_cursor);
-                }}
+                onChangePageSize={handleChangePageSize}
                 onNextRunsPage={handleNextRunsPage}
                 onResetRunsPage={handleResetRunsPage}
                 onRefresh={() => loadWorkspace(pageSize)}
