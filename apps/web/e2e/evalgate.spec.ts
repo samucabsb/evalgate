@@ -4,15 +4,19 @@ import { expect, test } from "@playwright/test";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const DEV_JARGON = ["RFC 9457", "JSONB", "Alembic", "StubProvider"];
 
-test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", async ({ page }) => {
+test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", async ({ page }, testInfo) => {
+  const suffix = `${Date.now()}-${testInfo.repeatEachIndex}`;
+  const email = `web-e2e-${suffix}@example.com`;
+  const orgSlug = `acme-eval-${suffix}`;
+
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Create workspace" })).toBeVisible();
 
   // Register workspace
-  await page.getByLabel("Work email").fill("web-e2e@example.com");
+  await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill("test-password-1234");
   await page.getByLabel("Workspace name").fill("Acme Eval");
-  await page.getByLabel("Workspace URL slug").fill("acme-eval");
+  await page.getByLabel("Workspace URL slug").fill(orgSlug);
   await page.getByRole("button", { name: "Create workspace" }).last().click();
 
   // Empty state CTA visible
@@ -49,16 +53,31 @@ test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", as
     await expect(page.getByText(`Evaluation "${label}" completed.`)).toBeVisible();
   }
 
+  // Ensure all 3 created runs are rendered before switching page size
+  await expect(page.locator("table tbody tr")).toHaveCount(3);
+
   // Cursor pagination: page size 2 -> Next page shows 3rd run without overlap
-  await page.getByLabel("Page size").selectOption("2");
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/v1/runs?limit=2") && !r.url().includes("cursor=") && r.status() === 200),
+    page.getByLabel("Page size").selectOption("2"),
+  ]);
   await expect(page.locator("table tbody tr")).toHaveCount(2);
   const page1Ids = await page.locator("table tbody tr td:first-child").allTextContents();
-  await page.getByRole("button", { name: "Next page" }).click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/v1/runs?limit=2&cursor=") && r.status() === 200),
+    page.getByRole("button", { name: "Next page" }).click(),
+  ]);
   await expect(page.locator("table tbody tr")).toHaveCount(1);
   const page2Ids = await page.locator("table tbody tr td:first-child").allTextContents();
   expect(page1Ids.some((id) => page2Ids.includes(id))).toBe(false);
-  await page.getByRole("button", { name: "First page" }).click();
-  await page.getByLabel("Page size").selectOption("10");
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/v1/runs?limit=2") && !r.url().includes("cursor=") && r.status() === 200),
+    page.getByRole("button", { name: "First page" }).click(),
+  ]);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/v1/runs?limit=10") && r.status() === 200),
+    page.getByLabel("Page size").selectOption("10"),
+  ]);
   await expect(page.locator("table tbody tr")).toHaveCount(3);
 
   // Compare baseline-r2 vs candidate-r2 (Retrieval vs Generation separated)
@@ -135,7 +154,7 @@ test("full EvalGate workflow with WCAG 2.2 AA light, dark, and 390px mobile", as
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Create workspace" })).toBeVisible();
   await page.getByRole("button", { name: "Sign in" }).first().click();
-  await page.getByLabel("Work email").fill("web-e2e@example.com");
+  await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill("test-password-1234");
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Support RAG")).toBeVisible();
