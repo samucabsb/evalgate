@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from evalgate.infrastructure.db.models import OutboxJobRow
@@ -157,3 +157,11 @@ class OutboxRepository:
             row.updated_at = ts
         await self._session.flush()
         return row.status
+
+    async def count_pending_jobs(self) -> int:
+        """Return count of outbox jobs currently in pending status."""
+        stmt = (
+            select(func.count()).select_from(OutboxJobRow).where(OutboxJobRow.status == "pending")
+        )
+        value = (await self._session.execute(stmt)).scalar_one()
+        return int(value)

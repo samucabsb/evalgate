@@ -21,7 +21,7 @@ from evalgate.domain.statistics import compute_noise_floor
 from evalgate.infrastructure.db.models import EvalDatasetRow
 from evalgate.infrastructure.db.repositories import DuplicateRunError, TenantRepository
 from evalgate.infrastructure.db.session import create_async_db_engine, create_session_factory
-from evalgate.infrastructure.observability import get_tracer
+from evalgate.infrastructure.observability import configure_telemetry, get_tracer
 from evalgate.infrastructure.outbox import OutboxRepository
 from evalgate.infrastructure.stub_provider import StubProvider
 from evalgate.worker.circuit_breaker import CircuitBreaker
@@ -203,9 +203,17 @@ async def _startup(ctx: dict[str, Any]) -> None:
     engine = create_async_db_engine(os.environ["EVALGATE_DATABASE_URL"])
     ctx["db_engine"] = engine
     ctx["session_factory"] = create_session_factory(engine)
+    ctx["telemetry"] = configure_telemetry(
+        otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
+        service_name=os.getenv("OTEL_SERVICE_NAME", "evalgate-worker"),
+        set_global=True,
+    )
 
 
 async def _shutdown(ctx: dict[str, Any]) -> None:
+    telemetry = ctx.get("telemetry")
+    if telemetry is not None:
+        telemetry.force_flush()
     engine = ctx.get("db_engine")
     if engine is not None:
         await engine.dispose()
