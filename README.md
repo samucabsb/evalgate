@@ -41,8 +41,8 @@ applies ratchet gates (`known_floor` / `known_failure`) with immutable historica
 | Non-root Docker (`UID 10001`), pinned `trivy`, pinned `promtool test rules`, `k6` deterministic `smoke` | Verified in CI |
 | Playwright E2E + `axe-core` (light/dark/`390px`) + authenticated Lighthouse (`>= 0.90`) | Verified in CI |
 | Live Google Cloud Run deploy (`southamerica-east1`, OpenTofu + OIDC keyless WIF) | Ready for manual dispatch after GCP/WIF setup (**not yet `[Measured]`**) |
-| `k6 soak` (15–30 min, `perf-soak.yml`) | Ready for manual `workflow_dispatch` (**not yet `[Measured]`**) |
-| Real local LLM dogfooding (`examples/rag_dogfood/` via Ollama) | Verified offline with `stub` + `MockTransport`; live Ollama run ready (**not yet `[Measured]`**) |
+| `k6 soak` (15 min, `perf-soak.yml`, run `52981916185`) | **`[Measured]`** — `75,973` reqs (`79.12/s`), `0.00%` error, `P50=7.37ms`, `P95=27.42ms` (`P99`/RSS pending next run; see [report](docs/reports/2026-12-day2-validation.md)) |
+| Real local LLM dogfooding (`examples/rag_dogfood/` via Ollama `qwen2.5vl:3b`) | **`[Measured]`** — `48/48` calls, `gen=1.0`, `citations=0.25`, `noise_floor=4758.38ms`, `BLOCK` (`P95 > 30s` floor; see [report](docs/reports/2026-12-day2-validation.md)) |
 
 ## Documentation (Diataxis)
 
