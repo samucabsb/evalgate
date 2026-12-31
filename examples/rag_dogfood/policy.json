@@ -1,0 +1,15 @@
+{
+  "thresholds": {
+    "recall@5": "0.000000",
+    "mrr": "0.000000",
+    "context_precision": "0.000000",
+    "generation_pass_rate": "0.500000",
+    "latency_p95_ms": "30000.000000"
+  },
+  "known_floor": {
+    "generation_pass_rate": "0.500000",
+    "latency_p95_ms": "30000.000000"
+  },
+  "known_failure": [],
+  "lower_is_better": ["latency_p95_ms"]
+}
