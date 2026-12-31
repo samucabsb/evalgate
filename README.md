@@ -2,7 +2,7 @@
 
 Deterministic CI/CD and observability gate for AI/LLM changes.
 
-> **Current stage:** `T4` (Phases 1–5 complete: offline CLI, multi-tenant FastAPI/PostgreSQL/AppSec/Docker, Redis/`arq` outbox worker, trace redaction, webhook, judge, OTel OTLP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, runbooks, and React/TS `apps/web` dashboard with `openapi-typescript` + Playwright/`axe-core` WCAG 2.2 AA).
+> **Current stage:** `T4` — `v1.0.0` release prep (Phases 1–6 implemented in CI: deterministic core, multi-tenant FastAPI/PostgreSQL/AppSec/Docker, Redis/`arq` outbox worker, trace redaction, webhook, judge, OTel OTLP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, React/TS `apps/web` with Playwright/`axe-core` WCAG 2.2 AA + authenticated Lighthouse, `k6` deterministic smoke, `P1–P6` acceptance battery, automated PG17 backup/restore drill, Diataxis docs, and pinned Cloud Run OIDC keyless workflow).
 > **Python:** `>=3.12,<3.14` | **Node:** `>=22 LTS` | **License:** MIT
 
 ## Why EvalGate
@@ -32,9 +32,23 @@ applies ratchet gates (`known_floor` / `known_failure`) with immutable historica
 - **Web dashboard (`apps/web/`):** React 19 + TypeScript strict + Vite + custom WCAG 2.2 AA light/dark CSS tokens, same-origin `/v1` proxy (preserving `SameSite=Strict` cookies), `openapi-typescript` contract lock (`src/api/schema.d.ts`), 4 screens (Auth/LGPD, Projects & API Keys, Datasets & cursor-paginated Runs, Champion vs. Challenger Comparator with retrieval/generation separation and neutral noise-floor badges — zero false-green badges), excluded from the API Docker image via `.dockerignore`, verified in CI with Playwright E2E + `@axe-core/playwright` (light, dark, `390px`).
 - **Container & AppSec (`Dockerfile`, [SECURITY.md](SECURITY.md), [docs/test-plan.md](docs/test-plan.md)):** multi-stage non-root image (`UID 10001`, `--no-dev --no-editable`, pinned `@sha256:` digests, `HEALTHCHECK`), Hypothesis + authenticated Schemathesis fuzzing, `bandit`, `pip-audit --strict`, `npm audit --audit-level=high`, `gitleaks`, and pinned `trivy`.
 
-## Planned Roadmap (`[Proposed]` — Not Yet Implemented)
+## Release Readiness Status (Honest Reporting)
 
-- **Phase 6 (`T4`):** `k6` load/spike/soak tests against stub provider, Cloud Run (`southamerica-east1`) deploy + live backup/restore and rollback drills, optional Lighthouse CI, `v1.0.0`.
+| Control | Status |
+| --- | --- |
+| Offline CLI, domain math (`Decimal`), OpenAPI & `schema.d.ts` locks, `bandit`, `pip-audit`, `npm audit`, `gitleaks` | Verified in CI |
+| Real PostgreSQL 17 + Redis 7, `P1–P6` acceptance, Schemathesis fuzzing, PG17 backup/restore drill | Verified in CI |
+| Non-root Docker (`UID 10001`), pinned `trivy`, pinned `promtool test rules`, `k6` deterministic `smoke` | Verified in CI |
+| Playwright E2E + `axe-core` (light/dark/`390px`) + authenticated Lighthouse (`>= 0.90`) | Verified in CI |
+| Live Google Cloud Run deploy (`southamerica-east1`, OIDC keyless WIF) | Ready for manual dispatch after GCP/WIF setup (**not yet `[Measured]`**) |
+| `k6 soak` (15–30 min, `perf-soak.yml`) | Ready for manual `workflow_dispatch` (**not yet `[Measured]`**) |
+
+## Documentation (Diataxis)
+
+- **Tutorial:** [docs/tutorials/quickstart.md](docs/tutorials/quickstart.md)
+- **How-To:** [docs/how-to/cloud-run-deploy.md](docs/how-to/cloud-run-deploy.md), [docs/runbooks/postgres-backup-restore.md](docs/runbooks/postgres-backup-restore.md), [docs/runbooks/rollback.md](docs/runbooks/rollback.md)
+- **Reference:** [docs/reference/api-and-cli.md](docs/reference/api-and-cli.md), [contracts/openapi.json](contracts/openapi.json), [CHANGELOG.md](CHANGELOG.md)
+- **Explanation:** [docs/explanation/architecture.md](docs/explanation/architecture.md), [docs/release-checklist.md](docs/release-checklist.md), [docs/test-plan.md](docs/test-plan.md)
 
 ## Quickstart
 

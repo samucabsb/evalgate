@@ -162,7 +162,7 @@ def create_app(
     is_local = cfg.app_env == "local"
     app = FastAPI(
         title="EvalGate API",
-        version="0.1.0",
+        version="1.0.0",
         docs_url="/docs" if is_local else None,
         redoc_url="/redoc" if is_local else None,
         openapi_url="/openapi.json" if is_local else None,
