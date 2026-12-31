@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -102,6 +102,7 @@ async def get_project(
 @router.post("/api-keys", status_code=201)
 async def create_api_key(
     payload: CreateApiKeyRequest,
+    response: Response,
     auth: AuthContext = Depends(require_roles("owner", session_only=True)),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> dict[str, str]:
@@ -116,6 +117,7 @@ async def create_api_key(
     )
     session.add(row)
     await session.commit()
+    response.headers["Cache-Control"] = "no-store"
     return {
         "id": str(row.id),
         "prefix": row.prefix,
@@ -127,6 +129,7 @@ async def create_api_key(
 
 @router.get("/api-keys")
 async def list_api_keys(
+    response: Response,
     auth: AuthContext = Depends(require_roles("owner", session_only=True)),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> list[dict[str, str | None]]:
@@ -141,6 +144,7 @@ async def list_api_keys(
         .scalars()
         .all()
     )
+    response.headers["Cache-Control"] = "no-store"
     return [
         {
             "id": str(r.id),

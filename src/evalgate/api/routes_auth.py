@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from evalgate.api.auth import (
     AuthContext,
     generate_session_token,
+    get_dummy_password_hash,
     hash_password,
     needs_rehash,
     verify_password,
@@ -102,6 +103,7 @@ async def register(
         ) from exc
 
     _set_session_cookie(response, token, settings)
+    response.headers["Cache-Control"] = "no-store"
     return {
         "user_id": str(user.id),
         "org_id": str(org.id),
@@ -124,11 +126,20 @@ async def login(
     user = (
         await session.execute(select(UserRow).where(UserRow.email == email))
     ).scalar_one_or_none()
-    if user is None or not await verify_password(user.password_hash, payload.password):
+    if user is None:
+        await verify_password(get_dummy_password_hash(), payload.password)
+        raise ApiProblem(status=401, title="Unauthorized", detail="Invalid email or password.")
+    if not await verify_password(user.password_hash, payload.password):
         raise ApiProblem(status=401, title="Unauthorized", detail="Invalid email or password.")
 
     mem = (
-        (await session.execute(select(MembershipRow).where(MembershipRow.user_id == user.id)))
+        (
+            await session.execute(
+                select(MembershipRow)
+                .where(MembershipRow.user_id == user.id)
+                .order_by(MembershipRow.org_id)
+            )
+        )
         .scalars()
         .first()
     )
@@ -150,6 +161,7 @@ async def login(
     )
     await session.commit()
     _set_session_cookie(response, token, settings)
+    response.headers["Cache-Control"] = "no-store"
     return {"user_id": str(user.id), "org_id": str(mem.org_id), "role": mem.role}
 
 
@@ -177,6 +189,7 @@ async def logout(
 
 @router.get("/me")
 async def get_me(
+    response: Response,
     auth: AuthContext = Depends(require_roles(session_only=True)),  # noqa: B008
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> dict[str, str]:
@@ -185,6 +198,7 @@ async def get_me(
     ).scalar_one_or_none()
     if user is None:
         raise ApiProblem(status=401, title="Unauthorized", detail="User not found.")
+    response.headers["Cache-Control"] = "no-store"
     return {
         "user_id": str(user.id),
         "org_id": str(auth.org_id),

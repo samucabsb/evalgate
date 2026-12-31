@@ -25,6 +25,9 @@ class ApiSettings:
     app_env: str = "production"
     session_ttl_hours: int = 24
     commit_sha: str = "dev"
+    cors_origins: tuple[str, ...] = ()
+    max_concurrent_writes: int = 16
+    max_body_bytes: int = 2 * 1024 * 1024
 
     @property
     def cookie_secure(self) -> bool:
@@ -129,7 +132,13 @@ async def get_auth_context(
 ) -> AuthContext:
     """Resolve AuthContext via API key (prefix + HMAC) or session (+ membership revalidation)."""
     auth_header = request.headers.get("authorization", "")
-    if auth_header.lower().startswith("bearer "):
+    if auth_header:
+        if not auth_header.lower().startswith("bearer "):
+            raise ApiProblem(
+                status=401,
+                title="Unauthorized",
+                detail="Unsupported authorization scheme.",
+            )
         return await _authenticate_api_key(auth_header[7:].strip(), session)
 
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)

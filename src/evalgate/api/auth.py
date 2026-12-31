@@ -16,6 +16,15 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 _HASHER = PasswordHasher()
+_DUMMY_HASH: str | None = None
+
+
+def get_dummy_password_hash() -> str:
+    """Return a lazily computed Argon2id hash to equalize unknown-user login timing."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = _HASHER.hash("evalgate-dummy-timing-guard")
+    return _DUMMY_HASH
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +83,7 @@ def generate_session_token() -> tuple[str, str]:
 def generate_api_key(*, live: bool = False) -> tuple[str, str, str]:
     """Generate an identifiable API key (plaintext, lookup prefix, SHA-256 hex)."""
     env_tag = "eg_live_" if live else "eg_test_"
-    short_id = secrets.token_hex(4)
+    short_id = secrets.token_hex(6)
     prefix = f"{env_tag}{short_id}"
     plaintext = f"{prefix}_{secrets.token_urlsafe(24)}"
     return plaintext, prefix, sha256_hex(plaintext)

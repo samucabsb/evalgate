@@ -39,6 +39,11 @@ jobs:
       - name: Architecture boundaries (import-linter)
         run: uv run lint-imports
 
+      - name: OpenAPI contract drift check
+        run: |
+          uv run python scripts/export_openapi.py
+          git diff --exit-code contracts/openapi.json
+
       - name: Tests (offline)
         env:
           HF_HUB_OFFLINE: "1"

@@ -1,0 +1,248 @@
+"""FastAPI application factory with middleware, RFC 9457 errors, and lifespan wiring."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from evalgate.api.auth import InMemoryRateLimiter
+from evalgate.api.deps import ApiProblem, ApiSettings, problem_response
+from evalgate.api.routes_auth import router as auth_router
+from evalgate.api.routes_evals import router as evals_router
+from evalgate.api.routes_orgs import router as orgs_router
+from evalgate.infrastructure.db.session import (
+    check_database_ready,
+    create_async_db_engine,
+    create_session_factory,
+)
+
+logger = logging.getLogger("evalgate.api")
+_GUARDED_WRITE_PATHS = frozenset({"/v1/datasets", "/v1/runs", "/v1/compare"})
+
+
+class PreBodyGuardMiddleware:
+    """Pure ASGI guard rejecting oversized bodies (413) and saturation (503) pre-body."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        semaphore: asyncio.BoundedSemaphore,
+        max_body_bytes: int,
+    ) -> None:
+        self._app = app
+        self._semaphore = semaphore
+        self._max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "POST"
+            or scope.get("path") not in _GUARDED_WRITE_PATHS
+        ):
+            await self._app(scope, receive, send)
+            return
+
+        path = str(scope.get("path", "/"))
+        for key, value in scope.get("headers", ()):
+            if key.lower() == b"content-length":
+                try:
+                    length = int(value.decode("ascii"))
+                except ValueError:
+                    resp = problem_response(
+                        status=400,
+                        title="Bad Request",
+                        detail="Invalid Content-Length header.",
+                        instance=path,
+                    )
+                    await resp(scope, receive, send)
+                    return
+                if length < 0 or length > self._max_body_bytes:
+                    resp = problem_response(
+                        status=413,
+                        title="Payload Too Large",
+                        detail=f"Request body exceeds {self._max_body_bytes} bytes.",
+                        instance=path,
+                    )
+                    await resp(scope, receive, send)
+                    return
+                break
+
+        if self._semaphore.locked():
+            resp = problem_response(
+                status=503,
+                title="Service Unavailable",
+                detail="Server write capacity saturated. Retry shortly.",
+                instance=path,
+                headers={"Retry-After": "5"},
+            )
+            await resp(scope, receive, send)
+            return
+
+        async with self._semaphore:
+            await self._app(scope, receive, send)
+
+
+def create_app(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: ApiSettings | None = None,
+    readiness_check: Callable[[], Awaitable[bool]] | None = None,
+    lifespan: Callable[[FastAPI], Any] | None = None,
+) -> FastAPI:
+    """Create a configured EvalGate FastAPI application instance."""
+    cfg = settings or ApiSettings()
+    is_local = cfg.app_env == "local"
+    app = FastAPI(
+        title="EvalGate API",
+        version="0.1.0",
+        docs_url="/docs" if is_local else None,
+        redoc_url="/redoc" if is_local else None,
+        openapi_url="/openapi.json" if is_local else None,
+        lifespan=lifespan,
+    )
+    write_sem = asyncio.BoundedSemaphore(cfg.max_concurrent_writes)
+    app.state.settings = cfg
+    app.state.session_factory = session_factory
+    app.state.rate_limiter = InMemoryRateLimiter()
+    app.state.write_semaphore = write_sem
+    app.state.readiness_check = readiness_check
+
+    app.add_middleware(
+        PreBodyGuardMiddleware,
+        semaphore=write_sem,
+        max_body_bytes=cfg.max_body_bytes,
+    )
+
+    @app.middleware("http")
+    async def _security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if not is_local:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+            )
+        return response
+
+    if cfg.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(cfg.cors_origins),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+
+    @app.exception_handler(ApiProblem)
+    async def _api_problem_handler(request: Request, exc: ApiProblem) -> JSONResponse:
+        return problem_response(
+            status=exc.status,
+            title=exc.title,
+            detail=exc.detail,
+            instance=request.url.path,
+            problem_type=exc.problem_type,
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        return problem_response(
+            status=exc.status_code,
+            title="HTTP Error",
+            detail=str(exc.detail),
+            instance=request.url.path,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_handler(request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return problem_response(
+            status=422,
+            title="Validation Error",
+            detail="Request payload failed schema validation.",
+            instance=request.url.path,
+        )
+
+    @app.exception_handler(Exception)
+    async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.error("unhandled_error type=%s path=%s", type(exc).__name__, request.url.path)
+        return problem_response(
+            status=500,
+            title="Internal Server Error",
+            detail="An unexpected error occurred.",
+            instance=request.url.path,
+        )
+
+    @app.get("/health/live", tags=["ops"])
+    async def health_live() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health/ready", tags=["ops"])
+    async def health_ready(request: Request) -> JSONResponse:
+        checker = request.app.state.readiness_check
+        ready = False if checker is None else await checker()
+        if not ready:
+            return problem_response(
+                status=503,
+                title="Service Unavailable",
+                detail="Database readiness check failed.",
+                instance=request.url.path,
+            )
+        return JSONResponse(status_code=200, content={"status": "ready"})
+
+    @app.get("/status", tags=["ops"])
+    async def status() -> dict[str, str]:
+        return {"status": "ok", "env": cfg.app_env, "commit_sha": cfg.commit_sha}
+
+    app.include_router(auth_router)
+    app.include_router(orgs_router)
+    app.include_router(evals_router)
+    return app
+
+
+def create_runtime_app() -> FastAPI:
+    """Build the production ASGI app reading settings and DB URL from env vars."""
+    database_url = os.environ["EVALGATE_DATABASE_URL"]
+    raw_origins = os.getenv("CORS_ORIGINS", "")
+    origins = tuple(o.strip() for o in raw_origins.split(",") if o.strip())
+    settings = ApiSettings(
+        app_env=os.getenv("APP_ENV", "production"),
+        commit_sha=os.getenv("COMMIT_SHA", "dev"),
+        cors_origins=origins,
+    )
+    engine = create_async_db_engine(database_url)
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await engine.dispose()
+
+    async def _ready() -> bool:
+        return await check_database_ready(engine)
+
+    return create_app(
+        session_factory=create_session_factory(engine),
+        settings=settings,
+        readiness_check=_ready,
+        lifespan=_lifespan,
+    )
