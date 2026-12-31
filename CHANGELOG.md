@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to EvalGate are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] — Unreleased (`feat/phase6-release-v1`)
+
+### Added
+- Resilient `/metrics` outbox gauge refresh (`OutboxRepository.count_pending_jobs()` with `<= 2s` timeout and safe fallback — never HTTP `500` if PostgreSQL slows down).
+- Global `TracerProvider` binding when `OTEL_EXPORTER_OTLP_ENDPOINT` is non-empty in API runtime (`create_runtime_app`) and `arq` worker (`_startup` / `_shutdown` with `force_flush()`).
+- Deterministic `k6` load suite (`perf/k6/evalgate.js`) against `StubProvider`, blocking `k6-smoke` CI job, and manual `workflow_dispatch` workflow (`.github/workflows/perf-soak.yml`) for `load`, `spike`, and `soak` (15–30 min).
+- Synthetic multi-tenant `P1–P6` acceptance battery (`tests/integration/api/test_p1_p6_acceptance.py`).
+- Authenticated Lighthouse check (`apps/web/scripts/lighthouse-check.mjs`) reusing Playwright's Chromium binary (`>= 0.90` Performance, Accessibility, Best Practices).
+- OIDC keyless Google Cloud Run deployment workflow (`.github/workflows/deploy-cloud-run.yml`, `southamerica-east1`) separating `evalgate-migrate`, `evalgate-api` (Service), and `evalgate-worker` (Job).
+- Automated PostgreSQL 17 backup/restore drill (`scripts/drill_backup_restore.sh`) executed in CI.
+- Governance & Diataxis documentation: `CODEOWNERS`, `CHANGELOG.md`, `docs/release-checklist.md`, `docs/tutorials/quickstart.md`, `docs/how-to/cloud-run-deploy.md`, `docs/reference/api-and-cli.md`, `docs/explanation/architecture.md`.
+
+### Changed
+- Pinned optional `compose.yaml` MLflow image to `ghcr.io/mlflow/mlflow:v3.19.0@sha256:a4d5f76fe30e96644497b5d9ec8956364b73f4a5e6164806df1536926437a056`.
+- Aligned package, API, and web versions to `1.0.0`.
+
+### Honest Release Note (Not Yet `[Measured]`)
+- **Live GCP Cloud Run deployment (`southamerica-east1`):** workflow and runbooks are complete and pinned, but live deployment is **ready for manual dispatch after WIF/GCP setup** — not yet claimed as `[Measured]`.
+- **`k6 soak` (15–30 min):** workflow is complete and pinned, but soak latency/memory stability is **ready for manual `workflow_dispatch`** — not yet claimed as `[Measured]`.
+
+## [0.5.0] — 2026-12-30
+- React 19 + TypeScript `apps/web/` dashboard with `openapi-typescript` lock (`src/api/schema.d.ts`), light/dark WCAG 2.2 AA tokens, mobile `390px` card layout, `GET /v1/datasets`, cursor pagination, neutral noise-floor badges, Playwright E2E + `@axe-core/playwright`.
+
+## [0.4.0] — 2026-12-30
+- OpenTelemetry OTLP HTTP exporter (noop offline), fail-closed Prometheus `/metrics`, `promtool test rules` in CI, pure-`Decimal` PSI drift (`POST /v1/drift`), lightweight MLflow REST client, operational runbooks.
+
+## [0.3.0] — 2026-12-30
+- Redis 7 distributed rate limiter (`Q3-1`), PostgreSQL Transactional Outbox + `arq` worker (`SKIP LOCKED` + lease reclaim), `POST /v1/traces` PII scrubbing + `Idempotency-Key`, cross-family judge adapter (ZDR fail-closed), GitHub PR HMAC webhook, CLI `--pricing`/`--k`.
+
+## [0.2.0] — 2026-12-30
+- Multi-tenant FastAPI + PostgreSQL 17 + Alembic (`0001_initial_schema.py`), Argon2id auth, RBAC, revocable SHA-256 API keys, LGPD `DELETE /v1/me` sole-owner lock, RFC 9457 errors, locked `contracts/openapi.json`, non-root `Dockerfile`, Hypothesis + Schemathesis fuzzing, `bandit`, `pip-audit`, `trivy`.
+
+## [0.1.0] — 2026-12-30
+- Pure-stdlib deterministic domain core, canonical UTF-8/LF `.sha256` integrity, `StubProvider`, immutable JSON/Markdown reporting, `evalgate` CLI.

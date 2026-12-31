@@ -59,7 +59,11 @@ jobs:
 
       - name: Dependency vulnerability audit (pip-audit)
         if: matrix.python-version == '3.12'
-        run: uv run pip-audit --strict
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv export --frozen --no-emit-project --no-dev --no-hashes --format requirements-txt -o "${RUNNER_TEMP}/reqs.txt"
+          uv run pip-audit --strict --no-deps --disable-pip -r "${RUNNER_TEMP}/reqs.txt"
 
   postgres-integration:
     name: PostgreSQL 17 Integration
@@ -111,6 +115,10 @@ jobs:
           EVALGATE_TEST_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
           EVALGATE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
         run: uv run pytest
+
+      - name: Automated PostgreSQL 17 backup/restore drill
+        shell: bash
+        run: bash scripts/drill_backup_restore.sh
 
   security:
     name: Security & Repo Hygiene
@@ -366,7 +374,8 @@ jobs:
           set -euo pipefail
           uv run --no-dev uvicorn evalgate.api:create_runtime_app --factory --host 127.0.0.1 --port 8080 > /tmp/evalgate-api.log 2>&1 &
           API_PID=$!
-          trap 'kill "${API_PID}" 2>/dev/null || true; cat /tmp/evalgate-api.log || true' EXIT
+          PREVIEW_PID=""
+          trap 'kill "${PREVIEW_PID}" "${API_PID}" 2>/dev/null || true; cat /tmp/evalgate-preview.log || true; cat /tmp/evalgate-api.log || true' EXIT
 
           for _ in $(seq 1 20); do
             if curl --max-time 3 -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
@@ -380,6 +389,16 @@ jobs:
           mkdir -p test-results/screenshots
           npm run test:e2e
 
+          npm run preview > /tmp/evalgate-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          for _ in $(seq 1 20); do
+            if curl --max-time 3 -fsS http://127.0.0.1:4173/ >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          npm run audit:lighthouse
+
       - name: Upload synthetic Goldfish screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -387,3 +406,71 @@ jobs:
           name: web-goldfish-screenshots
           path: apps/web/test-results/screenshots
           retention-days: 7
+
+  k6-smoke:
+    name: k6 Smoke (Deterministic Stub)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evalgate
+          POSTGRES_PASSWORD: evalgate
+          POSTGRES_DB: evalgate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U evalgate -d evalgate_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install runtime deps and migrate DB
+        env:
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
+        run: |
+          uv sync --frozen --no-dev
+          uv run --no-dev alembic upgrade head
+
+      - name: Run k6 smoke profile against FastAPI + Postgres 17 + Redis 7
+        shell: bash
+        env:
+          EVALGATE_DATABASE_URL: postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate_test
+          EVALGATE_REDIS_URL: redis://127.0.0.1:6379/0
+          APP_ENV: local
+        run: |
+          set -euo pipefail
+          uv run --no-dev uvicorn evalgate.api:create_runtime_app --factory --host 127.0.0.1 --port 8080 > /tmp/evalgate-k6.log 2>&1 &
+          API_PID=$!
+          trap 'kill "${API_PID}" 2>/dev/null || true; tail -n 50 /tmp/evalgate-k6.log || true' EXIT
+
+          for _ in $(seq 1 20); do
+            if curl --max-time 3 -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl --max-time 3 -fsS http://127.0.0.1:8080/health/ready
+
+          docker run --rm --network host \
+            -v "${GITHUB_WORKSPACE}/perf/k6:/scripts:ro" \
+            -e BASE_URL=http://127.0.0.1:8080 \
+            -e PROFILE=smoke \
+            grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 \
+            run /scripts/evalgate.js

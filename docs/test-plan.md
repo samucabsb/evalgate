@@ -1,6 +1,6 @@
-# Test Plan (Phase 4 — `T4`)
+# Test Plan (Phase 6 — `T4` / `v1.0.0` Prep)
 
-This document describes the test suites that actually exist and run in CI today, plus what is explicitly deferred to Phases 5–6.
+This document describes the test suites that actually exist and run in CI today, plus manual-dispatch suites ready after GCP/WIF setup.
 
 ## Implemented Test Pyramid
 
@@ -10,10 +10,11 @@ This document describes the test suites that actually exist and run in CI today,
 | API hardening, Phase 3/4 core & schema unit | `tests/unit/test_{db_schema,auth_unit,api_hardening,phase3_core,phase3_offline_routes,judge_and_webhook,drift_and_observability,mlflow_registry}.py` | Offline CI (`3.12`, `3.13`) | 13-table schema invariants, Argon2id off-loop, wildcard CORS rejection, streaming chunked `413`, `BoundedSemaphore` `503`, unknown `Authorization` `401`, OpenAPI drift lock, trace PII/secret scrubbing (`allow_nan=False`), fail-closed fork guard, `DistributedRateLimiter` `Q3-1`, `CircuitBreaker`, cross-family judge router (`Q3-5`), pure-`Decimal` PSI drift (`AST` zero `float`/`math`), OTel noop offline + `force_flush()`, `/metrics` `Q4-3` fail-closed + `__unmatched__`, `POST /v1/drift`, lightweight MLflow REST client (`httpx.MockTransport`). |
 | Property-based (Hypothesis) | `tests/integration/api/test_openapi_fuzz.py` (unmarked tests) | Offline CI (`3.12`, `3.13`) | Cursor encode/decode roundtrips and malformed input safety, custom regex / extra field rejection on `EvalCasePayload`, strict 64-hex `manifest_sha256` validation. |
 | CLI integration | `tests/integration/test_cli.py` | Offline CI (`3.12`, `3.13`) | `evalgate verify-dataset`, `run --provider stub [--pricing] [--k]`, `compare`, exit codes, float pricing rejection, immutable artifacts, path traversal rejection. |
-| Real PostgreSQL 17 + Redis 7 integration | `tests/integration/api/test_{migrations,auth_idor,evals_api,redis_outbox_race,webhooks_integration}.py` | CI `postgres-integration` | Alembic `0001`/`0002` `upgrade/downgrade/upgrade`, composite FKs, IDOR/RBAC/LGPD, eval routes & cursor pagination, shared Redis 7 rate limit across 2 instances, concurrent `POST /v1/traces` `Idempotency-Key` race, 2-worker `FOR UPDATE SKIP LOCKED` claim race, `locked_until` lease reclaim, backoff -> `dead_letter`, webhook `UNIQUE(repo_full_name)`, HMAC `401`, fork guard, concurrent `X-GitHub-Delivery` idempotency. |
+| Real PostgreSQL 17 + Redis 7 integration | `tests/integration/api/test_{migrations,auth_idor,evals_api,redis_outbox_race,webhooks_integration,p1_p6_acceptance}.py` | CI `postgres-integration` | Alembic `0001`/`0002` `upgrade/downgrade/upgrade`, composite FKs, IDOR/RBAC/LGPD, eval routes & cursor pagination, shared Redis 7 rate limit across 2 instances, concurrent `POST /v1/traces` `Idempotency-Key` race, 2-worker `FOR UPDATE SKIP LOCKED` claim race, `locked_until` lease reclaim, backoff -> `dead_letter`, webhook `UNIQUE(repo_full_name)`, HMAC `401`, fork guard, concurrent `X-GitHub-Delivery` idempotency, full `P1–P6` acceptance battery, and automated `scripts/drill_backup_restore.sh`. |
 | Authenticated OpenAPI fuzzing (Schemathesis) | `tests/integration/api/test_openapi_fuzz.py` (`@pytest.mark.postgres`) | CI `postgres-integration` | Fuzzes `/v1/projects`, `/v1/datasets`, `/v1/runs`, `/v1/compare`, `/v1/auth/login`, `/v1/auth/register`, and `GET /v1/runs` with a real org/project/`editor` API key; asserts zero HTTP `500` and RFC 9457 content type on `>= 400`. |
 | Prometheus alert rules (`promtool`) | `monitoring/prometheus/{alerts.yml,alerts_test.yml}` | CI `promtool-rules` | Runs pinned `prom/prometheus:v3.17.0@sha256:...` `promtool test rules` verifying firing and non-firing cases for `EvalGateHigh5xxRate`, `EvalGateGateBlockSpike`, `EvalGateCostSpike`, and `EvalGateOutboxBacklog`. |
-| Web Dashboard E2E & WCAG 2.2 AA | `apps/web/e2e/evalgate.spec.ts` | CI `web-e2e` | Runs Playwright Chromium + `@axe-core/playwright` (`wcag2a/aa`, `wcag21a/aa`, `wcag22aa`) against real FastAPI + PostgreSQL 17: onboarding, projects, API key create/revoke, dataset creation, 3 runs + cursor pagination, compare (retrieval vs. generation, neutral `SINGLE_RUN_NO_NOISE_ESTIMATE` badge), zero dev-jargon, Light/Dark themes, `390px` mobile overflow check, LGPD `409`, logout/login, synthetic screenshots (`retention-days: 7`). |
+| Web Dashboard E2E, WCAG 2.2 AA & Lighthouse | `apps/web/e2e/evalgate.spec.ts`, `apps/web/scripts/lighthouse-check.mjs` | CI `web-e2e` | Runs Playwright Chromium + `@axe-core/playwright` (`wcag2a/aa`, `wcag21a/aa`, `wcag22aa`) against real FastAPI + PostgreSQL 17 (light/dark/`390px`, zero dev-jargon, neutral noise badges, LGPD `409`), plus authenticated Lighthouse (`>= 0.90` Performance, Accessibility, Best Practices) reusing Playwright's Chromium. |
+| `k6` deterministic smoke | `perf/k6/evalgate.js` | CI `k6-smoke` | Runs pinned `grafana/k6:2.4.0@sha256:...` (`PROFILE=smoke`, `StubProvider`) against real FastAPI + Postgres 17 + Redis 7 (`http_req_failed < 1%`, `p(95) < 1500ms`). |
 | Container runtime smoke & CVE scan | `.github/workflows/ci.yml` (`docker-smoke-trivy`) | CI `docker-smoke-trivy` | Builds non-root `Dockerfile`, checks `UID == 10001`, runs `alembic upgrade head` inside container against Postgres 17, boots `create_runtime_app()`, verifies `/health/ready` (`200`), `/status` (`200`, `env=production`, `commit_sha`), `/docs` (`404`, RFC 9457), and scans image with pinned `trivy` (`CRITICAL`, `--ignore-unfixed`, exit `1`). |
 
 ## Coverage & Static Gates
@@ -26,6 +27,7 @@ This document describes the test suites that actually exist and run in CI today,
 - Append-only Alembic migrations guard (`git diff --diff-filter=MDR`).
 - `--no-dev` smoke import including `evalgate.worker.WorkerSettings`, `evalgate.infrastructure.observability.EvalGateMetrics`, and `evalgate.infrastructure.mlflow_registry.MLflowRegistryClient`.
 
-## Deferred to Phase 6 (Not Yet Implemented)
+## Manual-Dispatch Suites (Not Yet `[Measured]`)
 
-- **Phase 6 (`T4`):** `k6` load/spike/soak tests against the stub provider, optional Lighthouse CI, and live Cloud Run (`southamerica-east1`) backup/restore + rollback drills.
+- **`.github/workflows/perf-soak.yml` (`load` / `spike` / `soak` 15–30 min):** implemented and pinned, ready for manual `workflow_dispatch`.
+- **`.github/workflows/deploy-cloud-run.yml` (`southamerica-east1`):** implemented and pinned with OIDC keyless WIF, ready for manual dispatch after GCP/WIF setup.

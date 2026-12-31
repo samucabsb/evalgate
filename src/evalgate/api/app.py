@@ -16,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -32,6 +33,7 @@ from evalgate.infrastructure.db.session import (
     create_session_factory,
 )
 from evalgate.infrastructure.observability import EvalGateMetrics, configure_telemetry
+from evalgate.infrastructure.outbox import OutboxRepository
 from evalgate.infrastructure.redis_limiter import DistributedRateLimiter, RedisEvalClient
 
 logger = logging.getLogger("evalgate.api")
@@ -153,13 +155,14 @@ def create_app(
     readiness_check: Callable[[], Awaitable[bool]] | None = None,
     lifespan: Callable[[FastAPI], Any] | None = None,
     redis_client: RedisEvalClient | None = None,
+    set_global_telemetry: bool = False,
 ) -> FastAPI:
     """Create a configured EvalGate FastAPI application instance."""
     cfg = settings or ApiSettings()
     is_local = cfg.app_env == "local"
     app = FastAPI(
         title="EvalGate API",
-        version="0.1.0",
+        version="1.0.0",
         docs_url="/docs" if is_local else None,
         redoc_url="/redoc" if is_local else None,
         openapi_url="/openapi.json" if is_local else None,
@@ -167,7 +170,11 @@ def create_app(
     )
     write_sem = asyncio.BoundedSemaphore(cfg.max_concurrent_writes)
     metrics = EvalGateMetrics()
-    telemetry = configure_telemetry(otlp_endpoint=cfg.otlp_endpoint)
+    telemetry = configure_telemetry(
+        otlp_endpoint=cfg.otlp_endpoint,
+        service_name="evalgate-api",
+        set_global=set_global_telemetry,
+    )
     app.state.settings = cfg
     app.state.session_factory = session_factory
     app.state.rate_limiter = DistributedRateLimiter(redis_client=redis_client)
@@ -304,6 +311,12 @@ def create_app(
                     detail="Invalid metrics bearer token.",
                     instance=request.url.path,
                 )
+        try:
+            async with asyncio.timeout(2.0), session_factory() as session:
+                pending = await OutboxRepository(session).count_pending_jobs()
+                metrics.set_outbox_pending(pending)
+        except (TimeoutError, SQLAlchemyError, OSError, RuntimeError, AttributeError) as exc:
+            logger.warning("metrics_outbox_pending_refresh_failed type=%s", type(exc).__name__)
         body, content_type = metrics.render()
         return Response(
             content=body,
@@ -358,4 +371,5 @@ def create_runtime_app() -> FastAPI:
         readiness_check=_ready,
         lifespan=_lifespan,
         redis_client=redis_client,
+        set_global_telemetry=True,
     )

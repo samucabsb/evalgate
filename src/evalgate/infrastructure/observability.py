@@ -42,6 +42,7 @@ def configure_telemetry(
     *,
     otlp_endpoint: str = "",
     service_name: str = "evalgate",
+    set_global: bool = False,
 ) -> TelemetryRuntime:
     """Configure OTLP HTTP tracing only when OTEL_EXPORTER_OTLP_ENDPOINT is non-empty."""
     endpoint = otlp_endpoint.strip()
@@ -51,6 +52,8 @@ def configure_telemetry(
     provider = TracerProvider(resource=resource)
     exporter = OTLPSpanExporter(endpoint=endpoint, timeout=5)
     provider.add_span_processor(BatchSpanProcessor(exporter))
+    if set_global:
+        trace.set_tracer_provider(provider)
     return TelemetryRuntime(provider=provider, otlp_enabled=True)
 
 

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 - **Project:** EvalGate — deterministic CI/CD & observability gate for AI/LLM changes.
-- **Current Tier:** `T4` (Phase 1 pure-stdlib core + Phase 2 FastAPI/PostgreSQL/AppSec/Docker + Phase 3 Redis rate limit, Outbox/`arq` worker, traces, webhook, judge, CLI `--pricing`/`--k` + Phase 4 OTel OTLP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client + Phase 5 React/TS `apps/web` with `openapi-typescript` & Playwright/`axe-core`; see `specs/adr/0001`–`0005`).
+- **Current Tier:** `T4` (`v1.0.0` prep — Phases 1–6: pure-stdlib core, FastAPI/PostgreSQL 17/Docker, Redis 7/`arq` outbox, OTel OTLP, Prometheus `/metrics` & `promtool`, `Decimal` PSI drift, lightweight MLflow REST client, React/TS `apps/web` + Playwright/`axe-core` + Lighthouse, `k6` stub smoke, `P1–P6`, PG17 backup/restore drill, Cloud Run OIDC workflow; see `specs/adr/0001`–`0006`).
 - **Primary commands:**
   - Setup: `uv sync --frozen --group dev` and `(cd apps/web && npm ci)`
   - Lint & format: `uv run ruff check . && uv run ruff format --check .`

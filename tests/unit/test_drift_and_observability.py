@@ -20,10 +20,14 @@ from evalgate.infrastructure.observability import EvalGateMetrics, configure_tel
 
 
 def _dummy_factory() -> async_sessionmaker[AsyncSession]:
-    async def _never() -> None:
-        raise RuntimeError("unused")
+    class _UnusedSession:
+        async def __aenter__(self) -> AsyncSession:
+            raise RuntimeError("unused")
 
-    return cast(async_sessionmaker[AsyncSession], _never)
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+    return cast(async_sessionmaker[AsyncSession], _UnusedSession)
 
 
 def test_drift_module_uses_no_float_or_math() -> None:

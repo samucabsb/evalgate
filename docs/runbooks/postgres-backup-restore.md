@@ -34,4 +34,4 @@ sha256sum -c "${BACKUP_FILE}.sha256"
 4. Cut over `EVALGATE_DATABASE_URL` only after `/health/ready` returns `200` against the restored database.
 
 ## Drill Cadence
-A real staging backup/restore drill is scheduled in Phase 6 before `v1.0.0`.
+An automated PostgreSQL 17 backup/restore drill runs in CI (`postgres-integration`) via [scripts/drill_backup_restore.sh](../../scripts/drill_backup_restore.sh) (`pg_dump` -> SHA-256 verify -> `pg_restore` into clean database -> row count + `alembic current == head` check -> cleanup). A live staging drill against Cloud Run's PostgreSQL instance remains on the [release checklist](../release-checklist.md) prior to production traffic.
