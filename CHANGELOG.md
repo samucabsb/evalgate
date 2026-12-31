@@ -2,6 +2,18 @@
 
 All notable changes to EvalGate are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — Unreleased (`feat/phase7-v1.1.0-real-llm-and-t4-closure`)
+
+### Added
+- Trusted proxy `X-Forwarded-For` right-to-left extraction (`EVALGATE_TRUSTED_PROXY_HOPS`, default `0` fail-closed).
+- Per-endpoint webhook `secret_env_key` (append-only migration `0003_webhook_secret_env_key.py`, DB `CHECK` + Pydantic `^EVALGATE_WH_SECRET_[A-Z0-9_]{1,40}$`, fail-closed `401` if unset; falls back to `GITHUB_WEBHOOK_SECRET` strictly when `secret_env_key IS NULL`).
+- `OpenAICompatibleProvider` over `httpx` (zero new runtime dependencies) with `https://` enforcement for non-loopback hosts, fail-closed `ExternalProviderPolicy` (ZDR), CLI `--provider openai-compat` flags, and `examples/rag_dogfood/` (8-case canonical `.sha256` kit).
+- STRIDE threat model (`docs/security/threat-model-stride.md`), versioned Grafana dashboard (`monitoring/grafana/evalgate-overview.json`, unit-tested against `EvalGateMetrics`), and digest-pinned Prometheus/Grafana/Tempo services under `compose.yaml` profile `observability`.
+- Minimal OpenTofu GCP module (`infra/gcp/`) validated in CI via pinned `tofu fmt -check` + `init -backend=false` + `validate`.
+
+### Honest Release Note (Not Yet `[Measured]`)
+- Live GCP `tofu apply` / Cloud Run deployment (`southamerica-east1`), 15–30 min `k6 soak`, and live Ollama execution against `examples/rag_dogfood/` are **ready for manual execution** — not yet claimed as `[Measured]`.
+
 ## [1.0.1] — 2026-12-30
 
 ### Fixed

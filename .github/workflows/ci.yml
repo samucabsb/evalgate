@@ -474,3 +474,21 @@ jobs:
             -e PROFILE=smoke \
             grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 \
             run /scripts/evalgate.js
+
+  tofu-validate:
+    name: OpenTofu IaC Validate (infra/gcp)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Format check and validate OpenTofu GCP module
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOFU_IMG="ghcr.io/opentofu/opentofu:1.13.14@sha256:ed9dfb73fcce0b08e68c94c1584287b7b8a089c8a29be2d6330c4f6e2bee4ce8"
+          WORK="${RUNNER_TEMP}/infra-gcp"
+          rm -rf "${WORK}"
+          cp -r "${GITHUB_WORKSPACE}/infra/gcp" "${WORK}"
+          docker run --rm -v "${WORK}:/work" -w /work "${TOFU_IMG}" fmt -check -recursive
+          docker run --rm -v "${WORK}:/work" -w /work "${TOFU_IMG}" init -backend=false -no-color
+          docker run --rm -v "${WORK}:/work" -w /work "${TOFU_IMG}" validate -no-color

@@ -2,7 +2,7 @@
 
 Deterministic CI/CD and observability gate for AI/LLM changes.
 
-> **Current stage:** `T4` — `v1.0.0` release prep (Phases 1–6 implemented in CI: deterministic core, multi-tenant FastAPI/PostgreSQL/AppSec/Docker, Redis/`arq` outbox worker, trace redaction, webhook, judge, OTel OTLP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, React/TS `apps/web` with Playwright/`axe-core` WCAG 2.2 AA + authenticated Lighthouse, `k6` deterministic smoke, `P1–P6` acceptance battery, automated PG17 backup/restore drill, Diataxis docs, and pinned Cloud Run OIDC keyless workflow).
+> **Current stage:** `T4` — `v1.1.0` prep (Phases 1–7 implemented in CI: deterministic core, multi-tenant FastAPI/PostgreSQL/AppSec/Docker, Redis/`arq` outbox worker, trace redaction, multi-tenant webhook `secret_env_key`, trusted-proxy XFF, `OpenAICompatibleProvider` over `httpx` + `examples/rag_dogfood/`, OTel OTLP, Prometheus `/metrics` & `promtool`, Grafana/Tempo observability profile, pure-`Decimal` PSI drift, lightweight MLflow REST client, React/TS `apps/web` with 5x Playwright/`axe-core` + Lighthouse `100/100/96`, `k6` smoke, `P1–P6`, PG17 drill, STRIDE threat model, and OpenTofu `infra/gcp/` CI-validated IaC).
 > **Python:** `>=3.12,<3.14` | **Node:** `>=22 LTS` | **License:** MIT
 
 ## Why EvalGate
@@ -40,8 +40,9 @@ applies ratchet gates (`known_floor` / `known_failure`) with immutable historica
 | Real PostgreSQL 17 + Redis 7, `P1–P6` acceptance, Schemathesis fuzzing, PG17 backup/restore drill | Verified in CI |
 | Non-root Docker (`UID 10001`), pinned `trivy`, pinned `promtool test rules`, `k6` deterministic `smoke` | Verified in CI |
 | Playwright E2E + `axe-core` (light/dark/`390px`) + authenticated Lighthouse (`>= 0.90`) | Verified in CI |
-| Live Google Cloud Run deploy (`southamerica-east1`, OIDC keyless WIF) | Ready for manual dispatch after GCP/WIF setup (**not yet `[Measured]`**) |
+| Live Google Cloud Run deploy (`southamerica-east1`, OpenTofu + OIDC keyless WIF) | Ready for manual dispatch after GCP/WIF setup (**not yet `[Measured]`**) |
 | `k6 soak` (15–30 min, `perf-soak.yml`) | Ready for manual `workflow_dispatch` (**not yet `[Measured]`**) |
+| Real local LLM dogfooding (`examples/rag_dogfood/` via Ollama) | Verified offline with `stub` + `MockTransport`; live Ollama run ready (**not yet `[Measured]`**) |
 
 ## Documentation (Diataxis)
 
