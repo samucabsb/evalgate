@@ -101,6 +101,52 @@ def _build_fuzzed_app(database_url: str) -> FastAPI:
     )
 
 
+def _run_fuzz_operation(
+    client: TestClient,
+    operation: Any,
+    *,
+    method: str,
+    path: str,
+    auth_headers: dict[str, str],
+    use_auth: bool,
+) -> None:
+    @given(case=operation.as_strategy())
+    @settings(
+        max_examples=8,
+        deadline=None,
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
+    )
+    def _exercise(case: Any) -> None:
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if use_auth:
+            headers.update(auth_headers)
+        params = case.query if isinstance(case.query, dict) else None
+        content: bytes | None = None
+        if case.body is not None and type(case.body).__name__ != "NotSet":
+            if isinstance(case.body, bytes):
+                content = case.body
+            elif isinstance(case.body, str):
+                content = case.body.encode("utf-8")
+            else:
+                content = json.dumps(case.body, allow_nan=True).encode("utf-8")
+        response = client.request(
+            method=case.method,
+            url=case.formatted_path,
+            params=params,
+            headers=headers,
+            content=content,
+        )
+        assert response.status_code < 500, (
+            f"HTTP {response.status_code} on {method} {path}: {response.text}"
+        )
+        if response.status_code >= 400:
+            assert response.headers.get("content-type", "").startswith(
+                "application/problem+json"
+            ), f"Expected RFC 9457 on {method} {path}: {response.headers}"
+
+    _exercise()
+
+
 @pytest.mark.postgres
 def test_authenticated_openapi_fuzz_zero_500(database_url: str) -> None:
     app = _build_fuzzed_app(database_url)
@@ -127,46 +173,11 @@ def test_authenticated_openapi_fuzz_zero_500(database_url: str) -> None:
         auth_headers = {"Authorization": f"Bearer {editor_key}"}
 
         for method, path in _FUZZ_TARGETS:
-            operation = schema[path][method]
-            use_auth = not path.startswith("/v1/auth/")
-
-            @given(case=operation.as_strategy())
-            @settings(
-                max_examples=8,
-                deadline=None,
-                suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
+            _run_fuzz_operation(
+                client,
+                schema[path][method],
+                method=method,
+                path=path,
+                auth_headers=auth_headers,
+                use_auth=not path.startswith("/v1/auth/"),
             )
-            def _exercise(
-                case: Any,
-                _auth: bool = use_auth,
-                _method: str = method,
-                _path: str = path,
-            ) -> None:
-                headers: dict[str, str] = {"Content-Type": "application/json"}
-                if _auth:
-                    headers.update(auth_headers)
-                params = case.query if isinstance(case.query, dict) else None
-                content: bytes | None = None
-                if case.body is not None and type(case.body).__name__ != "NotSet":
-                    if isinstance(case.body, bytes):
-                        content = case.body
-                    elif isinstance(case.body, str):
-                        content = case.body.encode("utf-8")
-                    else:
-                        content = json.dumps(case.body, allow_nan=True).encode("utf-8")
-                response = client.request(
-                    method=case.method,
-                    url=case.formatted_path,
-                    params=params,
-                    headers=headers,
-                    content=content,
-                )
-                assert response.status_code < 500, (
-                    f"HTTP {response.status_code} on {_method} {_path}: {response.text}"
-                )
-                if response.status_code >= 400:
-                    assert response.headers.get("content-type", "").startswith(
-                        "application/problem+json"
-                    ), f"Expected RFC 9457 on {_method} {_path}: {response.headers}"
-
-            _exercise()
