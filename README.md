@@ -2,8 +2,8 @@
 
 Deterministic CI/CD and observability gate for AI/LLM changes.
 
-> **Current stage:** `T4` (Phase 1 offline CLI + Phase 2 multi-tenant FastAPI/PostgreSQL/AppSec/Docker + Phase 3 Redis rate limiting, Transactional Outbox + `arq` worker, trace redaction, GitHub PR webhook, cross-family judge, CLI `--pricing`/`--k` + Phase 4 OTel OTLP HTTP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, and runbooks).
-> **Python:** `>=3.12,<3.14` | **License:** MIT
+> **Current stage:** `T4` (Phases 1–5 complete: offline CLI, multi-tenant FastAPI/PostgreSQL/AppSec/Docker, Redis/`arq` outbox worker, trace redaction, webhook, judge, OTel OTLP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, runbooks, and React/TS `apps/web` dashboard with `openapi-typescript` + Playwright/`axe-core` WCAG 2.2 AA).
+> **Python:** `>=3.12,<3.14` | **Node:** `>=22 LTS` | **License:** MIT
 
 ## Why EvalGate
 
@@ -22,19 +22,19 @@ applies ratchet gates (`known_floor` / `known_failure`) with immutable historica
 - **Multi-tenant FastAPI API (`evalgate.api`):**
   - Auth & RBAC (`Argon2id` off-loop + async dummy-hash timing guard, SHA-256 session cookies `HttpOnly; SameSite=Strict; Secure` fail-closed outside `APP_ENV=local`, membership revalidation, revocable `eg_live_`/`eg_test_` API keys with `hmac.compare_digest`, `DELETE /v1/me` sole-owner lock `409`, `Cache-Control: no-store`).
   - Rate limiting: distributed Redis Lua limiter (`Q3-1`: fail-closed `503` on `/v1/auth/*`, local LRU fallback + warning log elsewhere).
-  - Eval, trace, webhook & drift routes: `POST /v1/datasets` (custom regex blocked `422`), `POST /v1/runs`, `POST /v1/runs/async` (`202`), `GET /v1/runs` (cursor pagination), `POST /v1/compare`, `POST /v1/drift`, `POST /v1/traces` (allowlist/PII scrubbing + mandatory `Idempotency-Key` `201`/`200`/`409`), `POST /v1/webhooks/endpoints`, `POST /v1/webhooks/github` (`HMAC-SHA256`, fail-closed fork guard, idempotent `X-GitHub-Delivery`).
+  - Eval, trace, webhook & drift routes: `POST /v1/datasets`, `GET /v1/datasets` (cursor pagination), `POST /v1/runs`, `POST /v1/runs/async` (`202`), `GET /v1/runs` (cursor pagination), `POST /v1/compare`, `POST /v1/drift`, `POST /v1/traces` (allowlist/PII scrubbing + mandatory `Idempotency-Key` `201`/`200`/`409`), `POST /v1/webhooks/endpoints`, `POST /v1/webhooks/github` (`HMAC-SHA256`, fail-closed fork guard, idempotent `X-GitHub-Delivery`).
   - Hardening: `/health/live`, `/health/ready`, `/status`, fail-closed `/metrics` (`Q4-3`: `Bearer <EVALGATE_METRICS_TOKEN>` with `hmac.compare_digest`, `404` outside `local` when unset, `Cache-Control: no-store`), RFC 9457 errors, `/docs` disabled outside `local`, wildcard CORS rejection, `Content-Length` + streaming chunked `413` cap, `BoundedSemaphore` `503`, locked [contracts/openapi.json](contracts/openapi.json).
 - **Observability, MLflow REST & runbooks:**
   - OpenTelemetry OTLP HTTP exporter (`observability.py`): disabled by default when `OTEL_EXPORTER_OTLP_ENDPOINT` is blank; spans on API, worker, and judge; `force_flush()` in `lifespan` `finally:`.
   - Prometheus alert rules (`monitoring/prometheus/alerts.yml`) tested via pinned `promtool test rules` in CI.
   - Lightweight MLflow REST client (`mlflow_registry.py`) over `httpx` (zero `mlflow`/`pandas`/`scipy` in API runtime or `Dockerfile`; optional MLflow server under `compose.yaml` profile `observability`).
   - Operational runbooks: [postgres-backup-restore.md](docs/runbooks/postgres-backup-restore.md) and [rollback.md](docs/runbooks/rollback.md).
-- **Container & AppSec (`Dockerfile`, [SECURITY.md](SECURITY.md), [docs/test-plan.md](docs/test-plan.md)):** multi-stage non-root image (`UID 10001`, `--no-dev --no-editable`, pinned `@sha256:` digests, `HEALTHCHECK`), Hypothesis + authenticated Schemathesis fuzzing, `bandit`, `pip-audit --strict`, `gitleaks`, and pinned `trivy`.
+- **Web dashboard (`apps/web/`):** React 19 + TypeScript strict + Vite + custom WCAG 2.2 AA light/dark CSS tokens, same-origin `/v1` proxy (preserving `SameSite=Strict` cookies), `openapi-typescript` contract lock (`src/api/schema.d.ts`), 4 screens (Auth/LGPD, Projects & API Keys, Datasets & cursor-paginated Runs, Champion vs. Challenger Comparator with retrieval/generation separation and neutral noise-floor badges — zero false-green badges), excluded from the API Docker image via `.dockerignore`, verified in CI with Playwright E2E + `@axe-core/playwright` (light, dark, `390px`).
+- **Container & AppSec (`Dockerfile`, [SECURITY.md](SECURITY.md), [docs/test-plan.md](docs/test-plan.md)):** multi-stage non-root image (`UID 10001`, `--no-dev --no-editable`, pinned `@sha256:` digests, `HEALTHCHECK`), Hypothesis + authenticated Schemathesis fuzzing, `bandit`, `pip-audit --strict`, `npm audit --audit-level=high`, `gitleaks`, and pinned `trivy`.
 
 ## Planned Roadmap (`[Proposed]` — Not Yet Implemented)
 
-- **Phase 5 (`T3/T4`):** Minimal React + TypeScript dashboard (`apps/web`, `Node >=22 LTS`, `openapi-typescript`, `WCAG 2.2 AA`, `Playwright` + `axe-core`).
-- **Phase 6 (`T4`):** `k6` load/spike/soak tests against stub provider, Cloud Run (`southamerica-east1`) deploy + live backup/restore and rollback drills, `v1.0.0`.
+- **Phase 6 (`T4`):** `k6` load/spike/soak tests against stub provider, Cloud Run (`southamerica-east1`) deploy + live backup/restore and rollback drills, optional Lighthouse CI, `v1.0.0`.
 
 ## Quickstart
 
