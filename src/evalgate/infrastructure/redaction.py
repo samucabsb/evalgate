@@ -86,5 +86,11 @@ def redact_otel_spans(spans: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]
 
 def canonical_json_sha256(payload: Any) -> str:
     """Compute SHA-256 hex digest over sorted-key compact UTF-8 JSON."""
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

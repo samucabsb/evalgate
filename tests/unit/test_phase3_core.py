@@ -68,6 +68,8 @@ def test_redact_otel_spans_allowlists_keys_and_scrubs_pii_and_secrets() -> None:
 def test_canonical_json_sha256_is_order_independent() -> None:
     assert canonical_json_sha256({"b": 1, "a": 2}) == canonical_json_sha256({"a": 2, "b": 1})
     assert canonical_json_sha256({"a": 1}) != canonical_json_sha256({"a": 2})
+    with pytest.raises(ValueError):
+        canonical_json_sha256({"x": float("nan")})
 
 
 async def test_distributed_rate_limiter_q3_1_fail_closed_auth_and_fallback_other() -> None:
