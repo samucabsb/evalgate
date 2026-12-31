@@ -147,6 +147,12 @@ resource "google_cloud_run_v2_service" "api" {
       }
     }
   }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,
+    ]
+  }
 }
 
 resource "google_cloud_run_v2_job" "migrate" {
@@ -174,6 +180,12 @@ resource "google_cloud_run_v2_job" "migrate" {
       }
     }
   }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+    ]
+  }
 }
 
 resource "google_cloud_run_v2_job" "worker" {
@@ -187,7 +199,7 @@ resource "google_cloud_run_v2_job" "worker" {
       containers {
         image   = var.bootstrap_image
         command = ["arq"]
-        args    = ["evalgate.worker.WorkerSettings"]
+        args    = ["evalgate.worker.WorkerSettings", "--burst"]
 
         env {
           name = "EVALGATE_DATABASE_URL"
@@ -210,5 +222,11 @@ resource "google_cloud_run_v2_job" "worker" {
         }
       }
     }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+    ]
   }
 }
