@@ -2,7 +2,16 @@
 
 All notable changes to EvalGate are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] — Unreleased (`feat/phase7-v1.1.0-real-llm-and-t4-closure`)
+## [1.1.1] — 2026-12-31
+
+### Fixed
+- `src/evalgate/domain/gate.py`: preserve `comparison.verdict` on `GateFinding` when `known_floor` or `threshold` is breached (no longer overwrites `IMPROVED`/`UNCHANGED`/`INCONCLUSIVE_WITHIN_NOISE` with `REGRESSED`).
+- `.github/workflows/perf-soak.yml`: add `--user "$(id -u):$(id -g)"` and `--summary-trend-stats="avg,min,med,max,p(90),p(95),p(99)"` so `perf-results/summary.json` is written cleanly with `P99`.
+
+### Added
+- `docs/reports/2026-12-day2-validation.md`: honest `[Measured]` report for the 15-minute `k6 soak` (`52981916185`, `75,973` reqs, `0.00%` error, `P95=27.42ms`; `P99`/RSS omitted due to write-perm bug) and local Ollama `qwen2.5vl:3b` dogfooding (`48/48` calls, `BLOCK` on `known_floor=30s`).
+
+## [1.1.0] — 2026-12-31
 
 ### Added
 - Trusted proxy `X-Forwarded-For` right-to-left extraction (`EVALGATE_TRUSTED_PROXY_HOPS`, default `0` fail-closed).

@@ -4,4 +4,4 @@ import evalgate
 
 
 def test_package_exposes_semver_version() -> None:
-    assert evalgate.__version__ == "1.1.0"
+    assert evalgate.__version__ == "1.1.1"

@@ -119,6 +119,48 @@ def test_evaluate_gate_lower_is_better_ceiling_and_warning_band() -> None:
     assert evaluate_gate((block_cmp,), policy).status is GateStatus.BLOCK
 
 
+def test_evaluate_gate_preserves_verdict_when_known_floor_or_threshold_breached() -> None:
+    improved_but_above_floor = compare_metric(
+        "latency_p95_ms",
+        (Decimal("60649.757600"), Decimal("62912.804300"), Decimal("70166.527000")),
+        (Decimal("61200.654600"), Decimal("60450.069800"), Decimal("57786.940500")),
+        higher_is_better=False,
+    )
+    floor_policy = RatchetPolicy(
+        thresholds=(("latency_p95_ms", Decimal("30000")),),
+        known_floor=(("latency_p95_ms", Decimal("30000")),),
+        lower_is_better=("latency_p95_ms",),
+    )
+    d_floor = evaluate_gate((improved_but_above_floor,), floor_policy)
+    assert d_floor.status is GateStatus.BLOCK
+    assert d_floor.findings[0].verdict is ComparisonVerdict.IMPROVED
+    assert "breached known_floor 30000" in d_floor.findings[0].detail
+
+    unchanged_below_threshold = compare_metric(
+        "recall@5",
+        (Decimal("0.60"), Decimal("0.60")),
+        (Decimal("0.60"), Decimal("0.60")),
+    )
+    no_floor_policy = RatchetPolicy(thresholds=(("recall@5", Decimal("0.80")),))
+    d_thresh = evaluate_gate((unchanged_below_threshold,), no_floor_policy)
+    assert d_thresh.status is GateStatus.BLOCK
+    assert d_thresh.findings[0].verdict is ComparisonVerdict.UNCHANGED
+    assert "missed threshold 0.80" in d_thresh.findings[0].detail
+
+    noisy_below_floor = compare_metric(
+        "recall@5",
+        (Decimal("0.60"), Decimal("0.70")),
+        (Decimal("0.63"), Decimal("0.69")),
+    )
+    noise_floor_policy = RatchetPolicy(
+        thresholds=(("recall@5", Decimal("0.80")),),
+        known_floor=(("recall@5", Decimal("0.75")),),
+    )
+    d_noisy = evaluate_gate((noisy_below_floor,), noise_floor_policy)
+    assert d_noisy.status is GateStatus.BLOCK
+    assert d_noisy.findings[0].verdict is ComparisonVerdict.INCONCLUSIVE_WITHIN_NOISE
+
+
 def test_evaluate_gate_case_known_failure_warn_resolved_and_new_block() -> None:
     policy = RatchetPolicy(known_failure=("case-known-1", "case-known-2"))
     # case-known-1 still failing -> WARN; case-known-2 now passing -> RESOLVED_KNOWN_FAILURE

@@ -63,7 +63,7 @@ def _evaluate_metric(
             return GateFinding(
                 name=comparison.name,
                 status=GateStatus.BLOCK,
-                verdict=ComparisonVerdict.REGRESSED,
+                verdict=comparison.verdict,
                 detail=f"value {value} breached known_floor {known_floor}",
             )
 
@@ -80,7 +80,7 @@ def _evaluate_metric(
             return GateFinding(
                 name=comparison.name,
                 status=GateStatus.BLOCK,
-                verdict=ComparisonVerdict.REGRESSED,
+                verdict=comparison.verdict,
                 detail=f"value {value} missed threshold {threshold}",
             )
 
