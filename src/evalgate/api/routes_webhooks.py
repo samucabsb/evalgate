@@ -155,7 +155,7 @@ async def receive_github_webhook(
         head_repo = raw_head_repo.get("full_name") if isinstance(raw_head_repo, dict) else None
         base_repo = raw_base_repo.get("full_name") if isinstance(raw_base_repo, dict) else None
         head_sha = str(head_info.get("sha", ""))[:40]
-        is_fork = bool(head_repo and base_repo and head_repo != base_repo)
+        is_fork = (not head_repo) or (not base_repo) or (head_repo != base_repo)
         if is_fork:
             status = "ignored_fork"
         elif payload.get("action") in {"opened", "synchronize", "reopened"} and pr_number:

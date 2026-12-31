@@ -2,7 +2,7 @@
 
 Deterministic CI/CD and observability gate for AI/LLM changes.
 
-> **Current stage:** `T3+` (Phase 1 offline CLI + Phase 2 multi-tenant FastAPI/PostgreSQL/AppSec/Docker + Phase 3 Redis rate limiting, Transactional Outbox + `arq` worker, OTel trace redaction, GitHub PR webhook, cross-family judge router, and CLI `--pricing`/`--k`).
+> **Current stage:** `T4` (Phase 1 offline CLI + Phase 2 multi-tenant FastAPI/PostgreSQL/AppSec/Docker + Phase 3 Redis rate limiting, Transactional Outbox + `arq` worker, trace redaction, GitHub PR webhook, cross-family judge, CLI `--pricing`/`--k` + Phase 4 OTel OTLP HTTP, Prometheus `/metrics` & `promtool`, pure-`Decimal` PSI drift, lightweight MLflow REST client, and runbooks).
 > **Python:** `>=3.12,<3.14` | **License:** MIT
 
 ## Why EvalGate
@@ -13,25 +13,28 @@ versioned datasets verified by canonical UTF-8/LF SHA-256, separates retrieval f
 checks, tracks unit economics (`Decimal`), accounts for repeat noise floors (`half_range`), and
 applies ratchet gates (`known_floor` / `known_failure`) with immutable historical evidence.
 
-## Implemented Today (`T3+`)
+## Implemented Today (`T4`)
 
-- **Deterministic domain core (`evalgate.domain`):** pure `stdlib` frozen models, `Decimal` unit economics, retrieval metrics (`Recall@k`, `MRR`, `Precision@k`), deterministic generation checks (RFC 8259 JSON schema, regex caps, literal citation allowlist), repeat noise floor, and ratchet gate.
+- **Deterministic domain core (`evalgate.domain`):** pure `stdlib` frozen models, `Decimal` unit economics, retrieval metrics (`Recall@k`, `MRR`, `Precision@k`), deterministic generation checks (RFC 8259 JSON schema, regex caps, literal citation allowlist), repeat noise floor, ratchet gate, and **pure-`Decimal` PSI drift** (`Decimal.ln()`, zero `float`/`math`, epsilon `0.0001`, mandatory `min_sample_size`).
 - **Integrity, stub, pricing & reporting (`evalgate.infrastructure`, `evalgate.application`):** canonical UTF-8/LF `.sha256` sidecars, strict `Decimal`-string pricing loader, seeded zero-cost `StubProvider`, immutable JSON (`6dp`) and Markdown reports.
 - **CLI (`evalgate`):** `verify-dataset`, `run --provider stub [--pricing pricing.json] [--k 5]`, and `compare`.
 - **PostgreSQL 17 + Redis 7 + Alembic (`evalgate.infrastructure`, `migrations/`):** 13 multi-tenant tables (`0001` + append-only `0002`), composite anti-IDOR FKs, `NUMERIC(18,6)`, `TIMESTAMPTZ`, `CHECK (email = lower(email))`, `UNIQUE(org_id, run_id)`, `UNIQUE(repo_full_name)` on webhook endpoints, `UNIQUE(org_id, idempotency_key)` on traces, and `FOR UPDATE SKIP LOCKED` + `locked_until` lease reclaim outbox.
 - **Multi-tenant FastAPI API (`evalgate.api`):**
   - Auth & RBAC (`Argon2id` off-loop + async dummy-hash timing guard, SHA-256 session cookies `HttpOnly; SameSite=Strict; Secure` fail-closed outside `APP_ENV=local`, membership revalidation, revocable `eg_live_`/`eg_test_` API keys with `hmac.compare_digest`, `DELETE /v1/me` sole-owner lock `409`, `Cache-Control: no-store`).
   - Rate limiting: distributed Redis Lua limiter (`Q3-1`: fail-closed `503` on `/v1/auth/*`, local LRU fallback + warning log elsewhere).
-  - Eval, trace & webhook routes: `POST /v1/datasets` (custom regex blocked `422`), `POST /v1/runs`, `POST /v1/runs/async` (`202`), `GET /v1/runs` (cursor pagination), `POST /v1/compare`, `POST /v1/traces` (allowlist/PII scrubbing + mandatory `Idempotency-Key` `201`/`200`/`409`), `POST /v1/webhooks/endpoints`, `POST /v1/webhooks/github` (`HMAC-SHA256`, `X-GitHub-Delivery` idempotency, fork guard).
-  - Hardening: `/health/live`, `/health/ready`, `/status`, RFC 9457 errors, `/docs` disabled outside `local`, wildcard CORS rejection, `Content-Length` + streaming chunked `413` cap, `BoundedSemaphore` `503`, locked [contracts/openapi.json](contracts/openapi.json).
-- **Async worker & judge (`evalgate.worker`, `evalgate.infrastructure.judge`):** isolated `arq` worker (`WorkerSettings`), exponential backoff retries, `dead_letter`, per-target circuit breaker, deterministic-first cross-family judge router (`same_family_warning`, `shadow`, fail-closed ZDR outside `APP_ENV=local`), and `httpx` GitHub PR comment reporter.
+  - Eval, trace, webhook & drift routes: `POST /v1/datasets` (custom regex blocked `422`), `POST /v1/runs`, `POST /v1/runs/async` (`202`), `GET /v1/runs` (cursor pagination), `POST /v1/compare`, `POST /v1/drift`, `POST /v1/traces` (allowlist/PII scrubbing + mandatory `Idempotency-Key` `201`/`200`/`409`), `POST /v1/webhooks/endpoints`, `POST /v1/webhooks/github` (`HMAC-SHA256`, fail-closed fork guard, idempotent `X-GitHub-Delivery`).
+  - Hardening: `/health/live`, `/health/ready`, `/status`, fail-closed `/metrics` (`Q4-3`: `Bearer <EVALGATE_METRICS_TOKEN>` with `hmac.compare_digest`, `404` outside `local` when unset, `Cache-Control: no-store`), RFC 9457 errors, `/docs` disabled outside `local`, wildcard CORS rejection, `Content-Length` + streaming chunked `413` cap, `BoundedSemaphore` `503`, locked [contracts/openapi.json](contracts/openapi.json).
+- **Observability, MLflow REST & runbooks:**
+  - OpenTelemetry OTLP HTTP exporter (`observability.py`): disabled by default when `OTEL_EXPORTER_OTLP_ENDPOINT` is blank; spans on API, worker, and judge; `force_flush()` in `lifespan` `finally:`.
+  - Prometheus alert rules (`monitoring/prometheus/alerts.yml`) tested via pinned `promtool test rules` in CI.
+  - Lightweight MLflow REST client (`mlflow_registry.py`) over `httpx` (zero `mlflow`/`pandas`/`scipy` in API runtime or `Dockerfile`; optional MLflow server under `compose.yaml` profile `observability`).
+  - Operational runbooks: [postgres-backup-restore.md](docs/runbooks/postgres-backup-restore.md) and [rollback.md](docs/runbooks/rollback.md).
 - **Container & AppSec (`Dockerfile`, [SECURITY.md](SECURITY.md), [docs/test-plan.md](docs/test-plan.md)):** multi-stage non-root image (`UID 10001`, `--no-dev --no-editable`, pinned `@sha256:` digests, `HEALTHCHECK`), Hypothesis + authenticated Schemathesis fuzzing, `bandit`, `pip-audit --strict`, `gitleaks`, and pinned `trivy`.
 
 ## Planned Roadmap (`[Proposed]` — Not Yet Implemented)
 
-- **Phase 4 (`T4`):** MLflow tracking/registry, aggregated drift (`PSI`), OTLP HTTP exporter, Prometheus + `promtool test rules`.
 - **Phase 5 (`T3/T4`):** Minimal React + TypeScript dashboard (`apps/web`, `Node >=22 LTS`, `openapi-typescript`, `WCAG 2.2 AA`, `Playwright` + `axe-core`).
-- **Phase 6 (`T4`):** `k6` load/spike/soak tests against stub provider, Cloud Run (`southamerica-east1`) deploy + backup/restore and rollback drills, `v1.0.0`.
+- **Phase 6 (`T4`):** `k6` load/spike/soak tests against stub provider, Cloud Run (`southamerica-east1`) deploy + live backup/restore and rollback drills, `v1.0.0`.
 
 ## Quickstart
 
@@ -66,6 +69,8 @@ uv run evalgate compare \
 
 ```bash
 docker compose up -d postgres redis
+# Optional MLflow server (Postgres backend):
+# docker compose --profile observability up -d mlflow
 export EVALGATE_DATABASE_URL="postgresql+psycopg://evalgate:evalgate@127.0.0.1:5432/evalgate"
 export EVALGATE_REDIS_URL="redis://127.0.0.1:6379/0"
 export APP_ENV=local
@@ -78,7 +83,7 @@ uv run arq evalgate.worker.WorkerSettings
 
 ```bash
 docker build -t evalgate:local .
-docker run --rm -e EVALGATE_DATABASE_URL="..." -e EVALGATE_REDIS_URL="..." -e APP_ENV=production -p 8080:8080 evalgate:local
+docker run --rm -e EVALGATE_DATABASE_URL="..." -e EVALGATE_REDIS_URL="..." -e EVALGATE_METRICS_TOKEN="..." -e APP_ENV=production -p 8080:8080 evalgate:local
 ```
 
 ## Checks

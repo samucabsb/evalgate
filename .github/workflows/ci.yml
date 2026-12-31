@@ -51,7 +51,7 @@ jobs:
         run: uv run pytest -m "not postgres and not redis"
 
       - name: Smoke import without dev dependencies
-        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api, evalgate.worker as worker; assert evalgate.__version__ and db.Base and api.create_app and worker.WorkerSettings"
+        run: uv run --frozen --no-dev python -c "import evalgate, evalgate.cli, evalgate.infrastructure.db as db, evalgate.api as api, evalgate.worker as worker, evalgate.infrastructure.observability as obs, evalgate.infrastructure.mlflow_registry as mlf; assert evalgate.__version__ and db.Base and api.create_app and worker.WorkerSettings and obs.EvalGateMetrics and mlf.MLflowRegistryClient"
 
       - name: Bandit static security scan
         if: matrix.python-version == '3.12'
@@ -289,3 +289,18 @@ jobs:
             -v "${RUNNER_TEMP}/evalgate-ci.tar:/image.tar:ro" \
             ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --input /image.tar --severity CRITICAL --ignore-unfixed --exit-code 1
+
+  promtool-rules:
+    name: Prometheus Alert Rules (promtool)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Prometheus alert rules with promtool
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /bin/promtool \
+            -v "${GITHUB_WORKSPACE}/monitoring/prometheus:/rules:ro" \
+            prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
+            test rules /rules/alerts_test.yml

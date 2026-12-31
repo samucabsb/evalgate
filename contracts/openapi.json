@@ -241,6 +241,41 @@
         "title": "CreateWebhookEndpointRequest",
         "type": "object"
       },
+      "DriftRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 2,
+            "title": "Actual Counts",
+            "type": "array"
+          },
+          "expected_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 2,
+            "title": "Expected Counts",
+            "type": "array"
+          },
+          "min_sample_size": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Min Sample Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_counts",
+          "actual_counts"
+        ],
+        "title": "DriftRequest",
+        "type": "object"
+      },
       "EvalCasePayload": {
         "additionalProperties": false,
         "description": "Dataset case schema omitting custom regex fields (blocked in Phase 2 per Q2a).",
@@ -486,6 +521,25 @@
           }
         },
         "summary": "Health Ready",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "prometheus_metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Prometheus Metrics",
         "tags": [
           "ops"
         ]
@@ -815,6 +869,49 @@
           }
         },
         "summary": "Create Dataset",
+        "tags": [
+          "evals"
+        ]
+      }
+    },
+    "/v1/drift": {
+      "post": {
+        "operationId": "evaluate_drift_v1_drift_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Evaluate Drift V1 Drift Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate Drift",
         "tags": [
           "evals"
         ]

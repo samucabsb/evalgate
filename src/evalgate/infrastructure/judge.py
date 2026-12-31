@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Protocol
 
 from evalgate.domain.models import require_finite_decimal
+from evalgate.infrastructure.observability import get_tracer
 
 logger = logging.getLogger("evalgate.judge")
 
@@ -149,8 +150,12 @@ class CrossFamilyJudgeRouter:
             input_tokens=input_tokens,
             output_tokens=output_tokens,
         )
-        verdict = self._judge.judge(query=query, output_text=output_text)
-        same_family = verdict.model_family.strip().lower() == self._candidate_family
+        with get_tracer("evalgate.judge").start_as_current_span("judge.evaluate") as span:
+            span.set_attribute("evalgate.judge.external", self._judge.is_external)
+            span.set_attribute("evalgate.judge.shadow", self._shadow_mode)
+            verdict = self._judge.judge(query=query, output_text=output_text)
+            same_family = verdict.model_family.strip().lower() == self._candidate_family
+            span.set_attribute("evalgate.judge.same_family", same_family)
         if same_family:
             logger.warning("same_family_judge_warning family=%s", self._candidate_family)
         disagreement = verdict.passed != deterministic_passed

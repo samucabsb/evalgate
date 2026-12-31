@@ -387,6 +387,36 @@ async def test_webhooks_routes_validation_fork_and_accept_offline() -> None:
         assert r.status_code == 202
         assert any(isinstance(x, OutboxJobRow) for x in sess_ok.added)
 
+    # Missing head.repo fails closed as ignored_fork (zero outbox job)
+    missing_head_body = json.dumps(
+        {
+            "action": "opened",
+            "repository": {"full_name": "acme/app"},
+            "pull_request": {
+                "number": 13,
+                "head": {"repo": None, "sha": "abc123"},
+                "base": {"repo": {"full_name": "acme/app"}},
+            },
+        }
+    ).encode("utf-8")
+    sess_fork = _FakeAsyncSession([ep, None])
+    async with AsyncClient(
+        transport=ASGITransport(app=_make_app(sess_fork)), base_url="https://test"
+    ) as cli:
+        r = await cli.post(
+            "/v1/webhooks/github",
+            content=missing_head_body,
+            headers={
+                "X-GitHub-Event": "pull_request",
+                "X-GitHub-Delivery": "d-null-repo",
+                "X-Hub-Signature-256": _sign(missing_head_body),
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "ignored_fork"
+        assert r.json()["is_fork"] is True
+        assert not any(isinstance(x, OutboxJobRow) for x in sess_fork.added)
+
 
 async def test_worker_process_outbox_job_branches_offline() -> None:
     worker_tasks._BREAKERS.clear()

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -29,6 +31,7 @@ from evalgate.infrastructure.db.session import (
     create_async_db_engine,
     create_session_factory,
 )
+from evalgate.infrastructure.observability import EvalGateMetrics, configure_telemetry
 from evalgate.infrastructure.redis_limiter import DistributedRateLimiter, RedisEvalClient
 
 logger = logging.getLogger("evalgate.api")
@@ -163,11 +166,15 @@ def create_app(
         lifespan=lifespan,
     )
     write_sem = asyncio.BoundedSemaphore(cfg.max_concurrent_writes)
+    metrics = EvalGateMetrics()
+    telemetry = configure_telemetry(otlp_endpoint=cfg.otlp_endpoint)
     app.state.settings = cfg
     app.state.session_factory = session_factory
     app.state.rate_limiter = DistributedRateLimiter(redis_client=redis_client)
     app.state.write_semaphore = write_sem
     app.state.readiness_check = readiness_check
+    app.state.metrics = metrics
+    app.state.telemetry = telemetry
 
     app.add_middleware(
         PreBodyGuardMiddleware,
@@ -176,11 +183,24 @@ def create_app(
     )
 
     @app.middleware("http")
-    async def _security_headers(
+    async def _observability_and_security_headers(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        response = await call_next(request)
+        start = time.perf_counter()
+        with telemetry.tracer("evalgate.api").start_as_current_span("http.request") as span:
+            span.set_attribute("http.request.method", request.method)
+            response = await call_next(request)
+            route_obj = request.scope.get("route")
+            route_label = getattr(route_obj, "path", None) or "__unmatched__"
+            span.set_attribute("http.route", route_label)
+            span.set_attribute("http.response.status_code", response.status_code)
+            metrics.record_http_request(
+                method=request.method,
+                route=route_label,
+                status_code=response.status_code,
+                duration_s=time.perf_counter() - start,
+            )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -261,6 +281,36 @@ def create_app(
     async def status() -> dict[str, str]:
         return {"status": "ok", "env": cfg.app_env, "commit_sha": cfg.commit_sha}
 
+    @app.get("/metrics", tags=["ops"])
+    async def prometheus_metrics(request: Request) -> Response:
+        if not is_local and not cfg.metrics_token:
+            return problem_response(
+                status=404,
+                title="Not Found",
+                detail="Metrics endpoint disabled.",
+                instance=request.url.path,
+            )
+        if cfg.metrics_token:
+            auth_hdr = request.headers.get("authorization", "")
+            parts = auth_hdr.split(" ", maxsplit=1)
+            if (
+                len(parts) != 2
+                or parts[0].lower() != "bearer"
+                or not hmac.compare_digest(parts[1].strip(), cfg.metrics_token)
+            ):
+                return problem_response(
+                    status=401,
+                    title="Unauthorized",
+                    detail="Invalid metrics bearer token.",
+                    instance=request.url.path,
+                )
+        body, content_type = metrics.render()
+        return Response(
+            content=body,
+            media_type=content_type,
+            headers={"Cache-Control": "no-store"},
+        )
+
     app.include_router(auth_router)
     app.include_router(orgs_router)
     app.include_router(evals_router)
@@ -281,6 +331,8 @@ def create_runtime_app() -> FastAPI:
         cors_origins=origins,
         github_webhook_secret=os.getenv("GITHUB_WEBHOOK_SECRET", ""),
         allow_external_provider=os.getenv("EVALGATE_ALLOW_EXTERNAL_PROVIDER") == "1",
+        metrics_token=os.getenv("EVALGATE_METRICS_TOKEN", ""),
+        otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
     )
     engine = create_async_db_engine(database_url)
     redis_client = (
@@ -288,10 +340,11 @@ def create_runtime_app() -> FastAPI:
     )
 
     @asynccontextmanager
-    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            app.state.telemetry.force_flush()
             if redis_client is not None:
                 await redis_client.aclose()
             await engine.dispose()
