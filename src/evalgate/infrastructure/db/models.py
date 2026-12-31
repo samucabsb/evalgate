@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     CHAR,
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -217,3 +218,113 @@ class MetricSnapshotRow(Base):
     samples_decimal_str: Mapped[list[str]] = mapped_column(JSON_TYPE, nullable=False)
     mean_value: Mapped[Decimal] = mapped_column(NUMERIC_18_6, nullable=False)
     noise_floor: Mapped[Decimal | None] = mapped_column(NUMERIC_18_6, nullable=True)
+
+
+class OutboxJobRow(Base):
+    __tablename__ = "outbox_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "job_type IN ('eval_run', 'github_pr_comment')",
+            name="ck_outbox_jobs_job_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'processing', 'completed', 'dead_letter')",
+            name="ck_outbox_jobs_status",
+        ),
+        CheckConstraint("attempts >= 0", name="ck_outbox_jobs_attempts_nonneg"),
+        CheckConstraint("max_attempts >= 1", name="ck_outbox_jobs_max_attempts_pos"),
+        Index("ix_outbox_jobs_claim", "status", "next_attempt_at"),
+        Index(
+            "ix_outbox_jobs_org_created",
+            "org_id",
+            desc("created_at"),
+            desc("id"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    org_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    job_type: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EvalTraceRow(Base):
+    __tablename__ = "eval_traces"
+    __table_args__ = (
+        UniqueConstraint("org_id", "idempotency_key", name="uq_eval_traces_org_idempotency"),
+        ForeignKeyConstraint(
+            ["project_id", "org_id"],
+            ["projects.id", "projects.org_id"],
+            ondelete="CASCADE",
+            name="fk_eval_traces_project_org",
+        ),
+        CheckConstraint("span_count >= 1", name="ck_eval_traces_span_count_pos"),
+        Index(
+            "ix_eval_traces_org_created_id",
+            "org_id",
+            desc("created_at"),
+            desc("id"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    org_id: Mapped[UUID] = mapped_column(nullable=False)
+    project_id: Mapped[UUID] = mapped_column(nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    redacted_spans_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON_TYPE, nullable=False)
+    span_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WebhookEndpointRow(Base):
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (
+        UniqueConstraint("repo_full_name", name="uq_webhook_endpoints_repo_full_name"),
+        ForeignKeyConstraint(
+            ["project_id", "org_id"],
+            ["projects.id", "projects.org_id"],
+            ondelete="CASCADE",
+            name="fk_webhook_endpoints_project_org",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    org_id: Mapped[UUID] = mapped_column(nullable=False)
+    project_id: Mapped[UUID] = mapped_column(nullable=False)
+    repo_full_name: Mapped[str] = mapped_column(Text, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WebhookDeliveryRow(Base):
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (
+        UniqueConstraint("org_id", "delivery_id", name="uq_webhook_deliveries_org_delivery"),
+        CheckConstraint(
+            "status IN ('accepted', 'ignored_fork', 'ignored_event', 'failed')",
+            name="ck_webhook_deliveries_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    org_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    delivery_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    repo_full_name: Mapped[str] = mapped_column(Text, nullable=False)
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    is_fork: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

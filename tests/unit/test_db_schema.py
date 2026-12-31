@@ -18,11 +18,42 @@ EXPECTED_TABLES = {
     "eval_datasets",
     "eval_runs",
     "metric_snapshots",
+    "outbox_jobs",
+    "eval_traces",
+    "webhook_endpoints",
+    "webhook_deliveries",
 }
 
 
-def test_metadata_defines_all_phase2_tables() -> None:
+def test_metadata_defines_all_phase3_tables() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
+
+
+def test_phase3_unique_constraints_and_no_secret_column() -> None:
+    traces = Base.metadata.tables["eval_traces"]
+    trace_uniques = {
+        tuple(c.name for c in uc.columns)
+        for uc in traces.constraints
+        if isinstance(uc, UniqueConstraint)
+    }
+    assert ("org_id", "idempotency_key") in trace_uniques
+
+    endpoints = Base.metadata.tables["webhook_endpoints"]
+    assert "secret_sha256" not in endpoints.c
+    endpoint_uniques = {
+        tuple(c.name for c in uc.columns)
+        for uc in endpoints.constraints
+        if isinstance(uc, UniqueConstraint)
+    }
+    assert ("repo_full_name",) in endpoint_uniques
+
+    deliveries = Base.metadata.tables["webhook_deliveries"]
+    delivery_uniques = {
+        tuple(c.name for c in uc.columns)
+        for uc in deliveries.constraints
+        if isinstance(uc, UniqueConstraint)
+    }
+    assert ("org_id", "delivery_id") in delivery_uniques
 
 
 def test_eval_runs_columns_precision_and_composite_constraints() -> None:
@@ -116,4 +147,4 @@ def test_alembic_single_head_revision() -> None:
     cfg = Config(str(repo_root / "alembic.ini"))
     cfg.set_main_option("script_location", str(repo_root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0001_initial_schema"]
+    assert script.get_heads() == ["0002_phase3_outbox_traces_webhooks"]
