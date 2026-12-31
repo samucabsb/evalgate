@@ -25,12 +25,12 @@ async function registerSessionCookie() {
   }
   const setCookie = res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""];
   for (const header of setCookie) {
-    const match = header.match(/evalgate_session=([^;]+)/);
+    const match = header.match(/eg_session=([^;]+)/);
     if (match) {
-      return `evalgate_session=${match[1]}`;
+      return `eg_session=${match[1]}`;
     }
   }
-  throw new Error("Could not extract evalgate_session cookie from register response.");
+  throw new Error("Could not extract eg_session cookie from register response.");
 }
 
 async function waitForCdpReady(port, timeoutMs = 15_000) {

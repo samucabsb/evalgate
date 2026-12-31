@@ -27,7 +27,7 @@
 
 ## S6-05: Authenticated Lighthouse Gate
 - **Given** `apps/web` built and served by `vite preview` behind `/v1` proxy to FastAPI + Postgres 17,
-- **When** `npm run audit:lighthouse` runs with a freshly registered `evalgate_session` cookie and Playwright's Chromium binary,
+- **When** `npm run audit:lighthouse` runs with a freshly registered `eg_session` cookie and Playwright's Chromium binary,
 - **Then** Performance, Accessibility, and Best Practices scores are each `>= 0.90`.
 
 ## S6-06: Cloud Run OIDC Keyless Workflow

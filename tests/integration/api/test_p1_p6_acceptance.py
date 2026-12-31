@@ -292,11 +292,11 @@ async def test_p1_to_p6_acceptance_battery(
         assert m_after.status_code == 200
         assert "evalgate_outbox_jobs_pending 0.0" in m_after.text
 
-        # Unsupported job transitions to dead_letter when attempts == max_attempts
+        # Malformed eval_run job transitions to dead_letter when attempts == max_attempts
         async with factory() as session:
             bad = await OutboxRepository(session).enqueue_job(
                 org_id=org_a_id,
-                job_type="unsupported_type",
+                job_type="eval_run",
                 payload_json={},
                 max_attempts=1,
             )

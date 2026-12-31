@@ -42,16 +42,16 @@ export const options = {
 };
 
 function extractSessionCookie(res) {
-  const cookies = res.cookies && res.cookies.evalgate_session;
+  const cookies = res.cookies && res.cookies.eg_session;
   if (cookies && cookies.length > 0 && cookies[0].value) {
-    return `evalgate_session=${cookies[0].value}`;
+    return `eg_session=${cookies[0].value}`;
   }
   const raw = res.headers["Set-Cookie"] || res.headers["set-cookie"] || "";
-  const match = raw.match(/evalgate_session=([^;]+)/);
+  const match = raw.match(/eg_session=([^;]+)/);
   if (!match) {
-    throw new Error(`Could not extract evalgate_session cookie (status=${res.status})`);
+    throw new Error(`Could not extract eg_session cookie (status=${res.status})`);
   }
-  return `evalgate_session=${match[1]}`;
+  return `eg_session=${match[1]}`;
 }
 
 export function setup() {
