@@ -3,9 +3,8 @@
 > **Status:** Workflow `.github/workflows/deploy-cloud-run.yml` is implemented and pinned by SHA-40. Live deployment is **ready for manual dispatch after GCP/WIF setup** — not yet claimed as `[Measured]`.
 
 ## Prerequisites
-1. GCP project with billing enabled and Artifact Registry repository `evalgate` in `southamerica-east1`.
-2. Workload Identity Federation (WIF) pool & provider allowing GitHub Actions OIDC tokens from this repository (no static JSON keys).
-3. Secret Manager secrets:
+1. Provision base GCP resources (Artifact Registry, WIF OIDC pool/provider, deployer & runtime Service Accounts, Secret Manager metadata shells, and Cloud Run services/jobs) via [../../infra/gcp/README.md](../../infra/gcp/README.md) (`OpenTofu`).
+2. Populate the 4 Secret Manager secret versions:
    - `evalgate-database-url` (PostgreSQL 17 connection URI using `postgresql+psycopg://...`)
    - `evalgate-redis-url` (Redis 7 connection URI)
    - `evalgate-metrics-token` (high-entropy bearer token for `/metrics`)

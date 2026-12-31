@@ -36,6 +36,7 @@ class ApiSettings:
     allow_external_provider: bool = False
     metrics_token: str = ""
     otlp_endpoint: str = ""
+    trusted_proxy_hops: int = 0
 
     def __post_init__(self) -> None:
         for origin in self.cors_origins:
@@ -44,6 +45,8 @@ class ApiSettings:
                 raise ValueError("cors_origins must not contain blank entries")
             if stripped == "*":
                 raise ValueError("wildcard '*' is forbidden in cors_origins")
+        if self.trusted_proxy_hops < 0:
+            raise ValueError("trusted_proxy_hops must be >= 0")
 
     @property
     def cookie_secure(self) -> bool:
@@ -105,9 +108,22 @@ async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
+def extract_client_ip(request: Request, trusted_proxy_hops: int = 0) -> str:
+    """Resolve client IP safely using right-to-left X-Forwarded-For indexing."""
+    direct = request.client.host if request.client else "unknown"
+    if trusted_proxy_hops <= 0:
+        return direct
+    raw_xff = request.headers.get("x-forwarded-for", "")
+    hops = [part.strip() for part in raw_xff.split(",") if part.strip()]
+    if len(hops) >= trusted_proxy_hops:
+        return hops[-trusted_proxy_hops]
+    return direct
+
+
 async def enforce_rate_limit(request: Request, scope: str) -> None:
     limiter: DistributedRateLimiter = request.app.state.rate_limiter
-    client_host = request.client.host if request.client else "unknown"
+    settings: ApiSettings = request.app.state.settings
+    client_host = extract_client_ip(request, settings.trusted_proxy_hops)
     try:
         retry_after = await limiter.check(scope, client_host)
     except RateLimiterUnavailableError as exc:

@@ -541,6 +541,8 @@ export interface components {
             project_id: string;
             /** Repo Full Name */
             repo_full_name: string;
+            /** Secret Env Key */
+            secret_env_key?: string | null;
         };
         /** DatasetListResponse */
         DatasetListResponse: {

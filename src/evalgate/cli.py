@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from evalgate.application.ports import ProviderPort
 from evalgate.application.use_cases import (
     DEFAULT_PRICING,
     compare_run_artifacts,
@@ -15,6 +17,7 @@ from evalgate.application.use_cases import (
     verify_artifacts,
 )
 from evalgate.domain.models import DomainValidationError, RatchetPolicy
+from evalgate.infrastructure.http_provider import OpenAICompatibleProvider
 from evalgate.infrastructure.integrity import (
     FileSystemArtifactReader,
     IntegrityError,
@@ -22,6 +25,7 @@ from evalgate.infrastructure.integrity import (
     load_prompt_manifest,
     resolve_safe_path,
 )
+from evalgate.infrastructure.judge import ExternalProviderBlockedError, ExternalProviderPolicy
 from evalgate.infrastructure.reporting import (
     load_pricing_table,
     load_ratchet_policy,
@@ -57,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         "run",
         help="Run a deterministic offline evaluation suite and write immutable reports.",
     )
-    run_cmd.add_argument("--provider", choices=("stub",), default="stub")
+    run_cmd.add_argument("--provider", choices=("stub", "openai-compat"), default="stub")
     run_cmd.add_argument("--root", type=Path, default=Path("."))
     run_cmd.add_argument("--dataset", required=True)
     run_cmd.add_argument("--manifest", required=True)
@@ -67,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument("--seed", type=int, default=42)
     run_cmd.add_argument("--pricing", type=Path)
     run_cmd.add_argument("--k", type=int, default=5)
+    run_cmd.add_argument("--base-url", default="http://127.0.0.1:11434/v1")
+    run_cmd.add_argument("--model")
+    run_cmd.add_argument("--api-key-env")
+    run_cmd.add_argument("--zdr-confirmed", action="store_true")
+    run_cmd.add_argument("--timeout-seconds", type=float, default=30.0)
 
     cmp_cmd = sub.add_parser(
         "compare",
@@ -106,8 +115,24 @@ def _handle_run(args: argparse.Namespace) -> int:
     pricing = DEFAULT_PRICING if args.pricing is None else load_pricing_table(args.pricing)
     reader = FileSystemArtifactReader(args.root)
     cases, dataset_sha = load_golden_dataset(reader, args.dataset)
-    _manifest, manifest_sha = load_prompt_manifest(reader, args.manifest)
-    provider = StubProvider()
+    manifest, manifest_sha = load_prompt_manifest(reader, args.manifest)
+    provider: ProviderPort
+    if args.provider == "stub":
+        provider = StubProvider()
+    else:
+        api_key = os.getenv(args.api_key_env, "") if args.api_key_env else ""
+        policy = ExternalProviderPolicy(
+            app_env=os.getenv("APP_ENV", "local"),
+            allow_external_provider=os.getenv("EVALGATE_ALLOW_EXTERNAL_PROVIDER") == "1",
+            zdr_confirmed=bool(args.zdr_confirmed),
+        )
+        provider = OpenAICompatibleProvider(
+            base_url=args.base_url,
+            model=args.model or manifest.model_id,
+            api_key=api_key,
+            timeout_seconds=args.timeout_seconds,
+            policy=policy,
+        )
     artifact = execute_eval_run(
         run_id=args.run_id,
         provider_name=args.provider,
@@ -156,7 +181,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             return _handle_run(args)
         return _handle_compare(args)
-    except (IntegrityError, DomainValidationError, FileExistsError, OSError) as exc:
+    except (
+        IntegrityError,
+        DomainValidationError,
+        ExternalProviderBlockedError,
+        FileExistsError,
+        ValueError,
+        OSError,
+    ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 1
 

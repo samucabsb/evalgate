@@ -1,0 +1,7 @@
+{
+  "prompt_id": "rag-dogfood",
+  "version": "1.0.0",
+  "model_id": "llama3.2:3b",
+  "temperature": "0",
+  "max_output_tokens": 256
+}

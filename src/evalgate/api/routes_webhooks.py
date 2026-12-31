@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -26,6 +27,7 @@ from evalgate.infrastructure.outbox import OutboxRepository
 
 router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
 _REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+_SECRET_ENV_KEY_RE = re.compile(r"EVALGATE_WH_SECRET_[A-Z0-9_]{1,40}")
 
 
 class CreateWebhookEndpointRequest(BaseModel):
@@ -33,6 +35,7 @@ class CreateWebhookEndpointRequest(BaseModel):
 
     project_id: UUID
     repo_full_name: str = Field(min_length=3, max_length=200)
+    secret_env_key: str | None = Field(default=None, min_length=20, max_length=59)
 
 
 @router.post("/endpoints", status_code=201)
@@ -43,6 +46,14 @@ async def create_webhook_endpoint(
 ) -> dict[str, Any]:
     if not _REPO_RE.fullmatch(payload.repo_full_name):
         raise ApiProblem(status=422, title="Validation Error", detail="Invalid repo_full_name.")
+    if payload.secret_env_key is not None and not _SECRET_ENV_KEY_RE.fullmatch(
+        payload.secret_env_key
+    ):
+        raise ApiProblem(
+            status=422,
+            title="Validation Error",
+            detail="secret_env_key must match ^EVALGATE_WH_SECRET_[A-Z0-9_]{1,40}$.",
+        )
     proj = (
         await session.execute(
             select(ProjectRow.id).where(
@@ -58,6 +69,7 @@ async def create_webhook_endpoint(
         org_id=auth.org_id,
         project_id=payload.project_id,
         repo_full_name=payload.repo_full_name,
+        secret_env_key=payload.secret_env_key,
         active=True,
         created_at=datetime.now(UTC),
     )
@@ -75,6 +87,7 @@ async def create_webhook_endpoint(
         "id": str(row.id),
         "project_id": str(row.project_id),
         "repo_full_name": row.repo_full_name,
+        "secret_env_key": row.secret_env_key,
         "active": row.active,
         "created_at": row.created_at.isoformat(),
     }
@@ -91,7 +104,37 @@ async def receive_github_webhook(
     settings: ApiSettings = Depends(get_settings),  # noqa: B008
 ) -> dict[str, Any]:
     raw_body = await request.body()
-    if not verify_github_signature(raw_body, x_hub_signature_256, settings.github_webhook_secret):
+    payload: Any = None
+    repo_full_name: str | None = None
+    endpoint: WebhookEndpointRow | None = None
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        if isinstance(payload, dict):
+            repo_info = payload.get("repository")
+            raw_name = repo_info.get("full_name") if isinstance(repo_info, dict) else None
+            if isinstance(raw_name, str) and raw_name:
+                repo_full_name = raw_name
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+
+    if repo_full_name is not None:
+        endpoint = (
+            await session.execute(
+                select(WebhookEndpointRow).where(
+                    WebhookEndpointRow.repo_full_name == repo_full_name,
+                    WebhookEndpointRow.active.is_(True),
+                )
+            )
+        ).scalar_one_or_none()
+
+    # Fallback to GITHUB_WEBHOOK_SECRET strictly when secret_env_key IS NULL.
+    # If secret_env_key is configured but unset/empty, fail closed (401).
+    secret = (
+        os.getenv(endpoint.secret_env_key, "")
+        if endpoint is not None and endpoint.secret_env_key is not None
+        else settings.github_webhook_secret
+    )
+    if not verify_github_signature(raw_body, x_hub_signature_256, secret):
         raise ApiProblem(status=401, title="Unauthorized", detail="Invalid webhook signature.")
 
     delivery_id = (x_github_delivery or "").strip()
@@ -103,26 +146,12 @@ async def receive_github_webhook(
             detail="X-GitHub-Delivery and X-GitHub-Event headers are required.",
         )
 
-    try:
-        payload = json.loads(raw_body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ApiProblem(status=400, title="Bad Request", detail="Invalid JSON payload.") from exc
     if not isinstance(payload, dict):
-        raise ApiProblem(status=400, title="Bad Request", detail="Webhook root must be an object.")
+        raise ApiProblem(status=400, title="Bad Request", detail="Invalid JSON payload.")
 
-    repo_info = payload.get("repository")
-    repo_full_name = repo_info.get("full_name") if isinstance(repo_info, dict) else None
-    if not isinstance(repo_full_name, str) or not repo_full_name:
+    if repo_full_name is None:
         raise ApiProblem(status=400, title="Bad Request", detail="Missing repository.full_name.")
 
-    endpoint = (
-        await session.execute(
-            select(WebhookEndpointRow).where(
-                WebhookEndpointRow.repo_full_name == repo_full_name,
-                WebhookEndpointRow.active.is_(True),
-            )
-        )
-    ).scalar_one_or_none()
     if endpoint is None:
         raise ApiProblem(status=404, title="Not Found", detail="Repository not registered.")
 
